@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Turn any device with a web browser into a second monitor."""
+import argparse
+import ipaddress
+import json
+import os
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from junk import monitor, pointer, server, video  # noqa: E402
+
+PORT = 8730
+
+
+def lan_address():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("1.1.1.1", 80))  # picks the route; sends nothing
+        except OSError:
+            sys.exit("junkscreen: no network connection")
+        return s.getsockname()[0]
+
+
+def subnet(address):
+    links = json.loads(subprocess.run(["ip", "-j", "-4", "addr"], capture_output=True, text=True).stdout or "[]")
+    for link in links:
+        for a in link.get("addr_info", []):
+            if a.get("local") == address:
+                return str(ipaddress.ip_network(f"{address}/{a['prefixlen']}", strict=False))
+    return f"{address}/32"
+
+
+def main():
+    args = argparse.ArgumentParser(prog="junkscreen", description=__doc__)
+    args.add_argument("--size", default="1280x720", help="monitor size (default: %(default)s)")
+    options = args.parse_args()
+    try:
+        width, height = monitor.parse_size(options.size)
+    except ValueError as error:
+        args.error(str(error))
+    missing = [c for c in ("hyprctl", "wf-recorder", "qrencode") if not shutil.which(c)]
+    if missing:
+        sys.exit("junkscreen: please install " + ", ".join(missing))
+    try:
+        held = monitor.lock(Path(os.environ["XDG_RUNTIME_DIR"]) / "junkscreen.lock")
+    except monitor.AlreadyRunning as error:
+        sys.exit(str(error))
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(name, stop)
+    address, key = lan_address(), secrets.token_urlsafe(16)
+    source, touch, mouse = video.Source(), None, None
+    try:
+        monitor.create(width, height)
+        time.sleep(0.5)  # give the new monitor a moment to be announced
+        mouse = pointer.Pointer(monitor.NAME)
+        touch = pointer.Touch(mouse)
+        try:
+            httpd = server.make(key, touch.handle, source, port=PORT)
+        except OSError as error:
+            sys.exit(f"junkscreen: cannot open port {PORT}: {error.strerror}")
+
+        def watch():
+            while True:
+                time.sleep(0.25)
+                touch.tick()
+
+        threading.Thread(target=watch, daemon=True).start()
+        url = f"http://{address}:{PORT}/?k={key}"
+        subprocess.run(["qrencode", "-t", "ANSIUTF8", url])
+        print(f"Scan the code, or open:\n  {url}\n")
+        if subprocess.run(["systemctl", "is-active", "--quiet", "ufw"]).returncode == 0:
+            print(f"Page will not load? Allow your network through the firewall once:\n"
+                  f"  sudo ufw allow from {subnet(address)} to any port {PORT} proto tcp\n")
+        print("Ctrl+C removes the monitor.", flush=True)
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(name, signal.SIG_IGN)
+        source.close()
+        if touch:
+            touch.release()
+            mouse.close()
+        monitor.remove()
+        held.close()
+
+
+if __name__ == "__main__":
+    main()

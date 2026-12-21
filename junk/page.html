@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>JunkScreen</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none}
+img{width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-select:none}</style>
+<img id="v" alt="">
+<script>
+var v = document.getElementById('v'), key = location.search;
+function connect() { v.src = '/stream' + key + '&n=' + Date.now(); }
+v.onerror = function () { setTimeout(connect, 1000); };
+connect();
+
+// Touches go out one request at a time so they cannot arrive out of order; extra moves are merged.
+var queue = [], busy = false, finger = null, last = null, sent = 0;
+function pump() {
+  if (busy || !queue.length) return;
+  busy = true;
+  var x = new XMLHttpRequest();
+  x.open('POST', '/touch' + key);
+  x.timeout = 2000;
+  x.onloadend = function () { busy = false; pump(); };
+  x.send(JSON.stringify(queue.shift()));
+}
+function send(t, p) {
+  if (t === 'move' && queue.length && queue[queue.length - 1].t === 'move') queue.pop();
+  queue.push({ t: t, x: p.x, y: p.y });
+  sent = Date.now();
+  pump();
+}
+// Where on the monitor a screen point is; null on the black bars unless clamp is set.
+function spot(e, clamp) {
+  if (!v.naturalWidth) return null;
+  var r = v.getBoundingClientRect(), s = Math.min(r.width / v.naturalWidth, r.height / v.naturalHeight);
+  var w = v.naturalWidth * s, h = v.naturalHeight * s;
+  var x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return null;
+  return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+}
+function start(e, id) {
+  var p = spot(e, false);
+  if (finger !== null || !p) return;
+  finger = id; last = p; send('down', p);
+}
+function drag(e, id) {
+  if (id !== finger) return;
+  last = spot(e, true) || last;
+  if (Date.now() - sent >= 33) send('move', last);
+}
+function end(id) {
+  if (id !== finger) return;
+  finger = null; send('up', last);
+}
+function each(e, fn) {
+  e.preventDefault();
+  for (var i = 0; i < e.changedTouches.length; i++) fn(e.changedTouches[i], e.changedTouches[i].identifier);
+}
+document.addEventListener('touchstart', function (e) { each(e, start); }, { passive: false });
+document.addEventListener('touchmove', function (e) { each(e, drag); }, { passive: false });
+document.addEventListener('touchend', function (e) { each(e, function (t, id) { drag(t, id); end(id); }); }, { passive: false });
+document.addEventListener('touchcancel', function (e) { each(e, function (t, id) { end(id); }); }, { passive: false });
+document.addEventListener('mousedown', function (e) { if (!e.button) start(e, 'mouse'); });
+document.addEventListener('mousemove', function (e) { drag(e, 'mouse'); });
+document.addEventListener('mouseup', function (e) { drag(e, 'mouse'); end('mouse'); });
+// a held finger that is not moving still has to say it is there
+setInterval(function () { if (finger !== null && Date.now() - sent >= 500) send('move', last); }, 100);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) connect(); });
+</script>
