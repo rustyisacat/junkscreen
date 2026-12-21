@@ -12,5 +12,13 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <!-- Off until "Start straight into JunkScreen" is switched on in the app. -->
+    <activity-alias android:name=".Home" android:targetActivity=".Main" android:enabled="false" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.HOME"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity-alias>
   </application>
 </manifest>

@@ -29,6 +29,10 @@ Android SDK and a JDK).
 
 No computer in the list? Tap "Type an address instead".
 
+**Make the tablet a dedicated screen:** on the app's computer list, turn on "Start straight
+into JunkScreen", press Home and pick JunkScreen (tap **Always** if asked). The tablet then boots into
+your second monitor. To undo, press Back to reach the list and turn it off again.
+
 **Over USB:** turn on USB debugging on the device, plug it in and run `junkscreen --usb`.
 The app opens and connects by itself.
 

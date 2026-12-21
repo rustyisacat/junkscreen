@@ -1,9 +1,11 @@
 package io.github.rustyisacat.junkscreen;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.net.nsd.NsdManager;
@@ -11,6 +13,7 @@ import android.net.nsd.NsdServiceInfo;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -87,6 +90,7 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
     }
 
     @Override protected void onNewIntent(Intent intent) {
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) return; // Home pressed while already here
         setIntent(intent);
         stop();
         read(intent);
@@ -135,7 +139,9 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
             chosen = null;
             saved.edit().remove("chosen").apply();
             list(null);
-        } else {
+        } else if (typingAddress) {
+            list(null);
+        } else if (!isHome()) { // there is nowhere to go back to from a home screen
             super.onBackPressed();
         }
     }
@@ -223,6 +229,30 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
             button(name, new Runnable() { public void run() { choose(name); } });
         }
         button("Type an address instead", new Runnable() { public void run() { address(); } });
+        button("Start straight into JunkScreen: " + (isHome() ? "on" : "off"), new Runnable() {
+            public void run() { setHome(!isHome()); }
+        });
+        button("Tablet settings", new Runnable() { public void run() {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } });
+    }
+
+    // ---- being the home screen
+
+    private ComponentName home() {
+        return new ComponentName(this, getPackageName() + ".Home");
+    }
+
+    private boolean isHome() {
+        return getPackageManager().getComponentEnabledSetting(home())
+                == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
+
+    private void setHome(boolean on) {
+        getPackageManager().setComponentEnabledSetting(home(), on
+                ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                PackageManager.DONT_KILL_APP);
+        list(on ? "Press the Home button and pick JunkScreen (tap Always if asked)." : null);
     }
 
     private void address() {
