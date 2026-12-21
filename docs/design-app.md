@@ -44,3 +44,9 @@ An APK attached to the GitHub release, signed with a key that never enters the r
 
 ## Left to the builder
 Screen layout, language (Java unless there is a reason), build tool, message format.
+
+## Delay test result (Galaxy View, over Wi-Fi)
+H.264 decoded by OMX.Exynos.avc.dec: median 97 ms, p90 116 ms, max 181 ms (30 flashes).
+The browser version: median 160 ms, p90 218 ms. **H.264 passes; the app uses it.**
+Recipe: wf-recorder h264_vaapi, 1280x720, 60 fps, no B-frames, raw h264; the computer
+sends a chunk once the recorder has been quiet for 2 ms; MediaCodec draws to a TextureView.
