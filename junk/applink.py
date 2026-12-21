@@ -1,5 +1,6 @@
 """The app's connection: TLS, length-prefixed messages, video down and touches up."""
 import json
+import queue
 import socket
 import ssl
 import struct
@@ -11,6 +12,7 @@ from . import h264
 HELLO, TOUCH = 1, 2       # from the app
 OK, VIDEO, NO = 1, 2, 3   # to the app
 LIMIT = 4096
+BACKLOG = 30            # frames waiting to be sent: half a second
 
 
 class Server:
@@ -40,6 +42,7 @@ class Server:
         try:
             raw.settimeout(10)
             raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            raw.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 262144)  # no seconds of video hiding here
             with self.context.wrap_socket(raw, server_side=True) as sock:
                 self._session(sock)
         except (OSError, EOFError, ValueError, RecursionError):
@@ -78,9 +81,24 @@ class Server:
             sender.join(timeout=3)
             self.release()
 
-    def _pictures(self, sock, proc, io, done):
+    def _collect(self, proc, waiting, done):
+        """Drain the recorder; if the device falls behind, start over at a keyframe."""
         try:
             for chunk in h264.chunks(proc.stdout.fileno()):
+                waiting.put_nowait(chunk)
+        except (OSError, ValueError, queue.Full):
+            pass
+        done.set()
+
+    def _pictures(self, sock, proc, io, done):
+        waiting = queue.Queue(BACKLOG)
+        threading.Thread(target=self._collect, args=(proc, waiting, done), daemon=True).start()
+        try:
+            while not done.is_set():
+                try:
+                    chunk = waiting.get(timeout=0.1)
+                except queue.Empty:
+                    continue
                 with io:
                     if done.is_set():
                         break

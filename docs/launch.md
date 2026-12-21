@@ -12,7 +12,7 @@ and streams it to the browser, with touch. Hyprland only for now. <link>
 ## r/linux
 Title: JunkScreen: use an old tablet as a second monitor, nothing to install on it
 Body: Python standard library plus wf-recorder. About 160 ms median delay on my 18" Galaxy
-View, so it is for docs and chat rather than games. Looking for people to try other devices
+View in the browser (100 ms with the Android app), so it is for docs and chat rather than games. Looking for people to try other devices
 and port it to other desktops. <link>
 
 ## Show HN

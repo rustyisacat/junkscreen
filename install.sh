@@ -15,4 +15,5 @@ echo "Installed $bin/junkscreen"
 missing=()
 for c in python3 wf-recorder qrencode hyprctl; do command -v "$c" >/dev/null || missing+=("$c"); done
 [ ${#missing[@]} -eq 0 ] || echo "Still needed: ${missing[*]}"
+for c in openssl avahi-publish; do command -v "$c" >/dev/null || echo "For the Android app, also install: $c"; done
 case ":$PATH:" in *":$bin:"*) ;; *) echo "Add $bin to your PATH" ;; esac

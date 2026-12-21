@@ -14,10 +14,32 @@ junkscreen
 
 Ctrl+C removes the monitor.
 
+## Android app (Android 5.0 or newer)
+
+Lower delay, full screen, and it finds your computer by itself. Get `junkscreen.apk` from
+this repo's Releases page and install it, or build it with `android/build.sh` (needs the
+Android SDK and a JDK).
+
+1. Run `junkscreen` on the computer.
+2. Open the app and tap your computer.
+3. Type the 6-digit code. You only do this once.
+
+No computer in the list? Tap "Type an address instead".
+
+**Over USB:** turn on USB debugging on the device, plug it in and run `junkscreen --usb`.
+The app opens and connects by itself.
+
+The app's connection is encrypted, and the app remembers your computer's identity from the
+first pairing. Someone already tampering with your Wi-Fi at that first moment could pose as
+your computer; later connections are protected. `junkscreen --forget` unpairs every device.
+The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints how).
+
 ## You need
 
 - Linux with **Hyprland** using a Lua config (0.55 or newer). Built and tested on Omarchy, Hyprland 0.57.
 - `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
+- For the app: `openssl`, plus `avahi` so it can find your computer. The app's video also needs
+  a graphics chip that can encode H.264 through VA-API (tested on AMD).
 - The device and computer on the same Wi-Fi. On a VPN and it picks the wrong address? Use `--host`.
 
 ## Page will not load?
@@ -40,6 +62,7 @@ key, and could then control the mouse. Do not use it on public or shared network
 | Device | Browser | Notes |
 |---|---|---|
 | Samsung Galaxy View (SM-T670, Android 5.1.1) | Chrome 50 | picture and touch; median delay 160 ms, 90% under 220 ms |
+| Samsung Galaxy View | JunkScreen app | picture and touch; median delay 100 ms, 90% under 115 ms over Wi-Fi |
 
 Only devices someone has actually tried are listed. Tried another? Open an issue with the
 device, browser version and what happened.

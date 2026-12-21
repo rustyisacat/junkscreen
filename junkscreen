@@ -91,7 +91,7 @@ def main():
         else:
             print("Install openssl to use the Android app.")
         if options.usb:
-            start = ["shell", "am", "start", "-n", f"{APP}/.Main", "--ez", "usb", "true"]
+            start = ["shell", "am", "start", "-n", f"{APP}/.Main", "--ez", "usb", "true", "--es", "code", code]
             for step in (["reverse", f"tcp:{APP_PORT}", f"tcp:{APP_PORT}"], start):
                 if not shutil.which("adb") or subprocess.run(["adb", *step], capture_output=True).returncode:
                     print("USB did not work: check the cable, that USB debugging is on, and that the app is installed.")

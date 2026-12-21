@@ -140,6 +140,23 @@ class LinkTest(unittest.TestCase):
         threading.Thread(target=flood, daemon=True).start()
         self.wait_for(lambda: self.recorders[0].stopped)
 
+    def test_backlog_restarts_the_connection_instead_of_adding_delay(self):
+        s = self.connect()
+        self.hello(s)
+        self.wait_for(lambda: self.recorders)
+        self.server.patience = 30  # so only the backlog can end it
+
+        def flood():
+            try:
+                while True:
+                    os.write(self.recorders[0].w, b"x" * 32768)
+                    time.sleep(0.004)
+            except OSError:
+                pass
+
+        threading.Thread(target=flood, daemon=True).start()
+        self.wait_for(lambda: self.recorders[0].stopped)
+
     def test_shutdown_stops_recorders(self):
         s = self.connect()
         self.hello(s)
