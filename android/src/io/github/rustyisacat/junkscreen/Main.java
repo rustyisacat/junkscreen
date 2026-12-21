@@ -410,52 +410,89 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         video.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
     }
 
-    private final class Touches implements View.OnTouchListener, Runnable {
-        private int finger = -1;
-        private float x, y;
-        private long sent;
+    /** One finger taps and drags; a three-finger tap closes the window under the fingers. */
+    private final class Touches implements View.OnTouchListener {
+        private static final int WAIT = 70; // ms to see whether more fingers are coming
+        private int finger = -1, most;
+        private boolean pressed;
+        private float x, y, startX, startY, sumX, sumY;
+        private long began, sent;
 
-        private void send(String kind) {
+        private void send(String kind, float atX, float atY) {
             if (connection == null) return;
-            connection.touches.offer(String.format(Locale.US, "{\"t\":\"%s\",\"x\":%.5f,\"y\":%.5f}", kind, x, y)
-                    .getBytes());
+            connection.touches.offer(
+                    String.format(Locale.US, "{\"t\":\"%s\",\"x\":%.5f,\"y\":%.5f}", kind, atX, atY).getBytes());
             sent = SystemClock.uptimeMillis();
         }
 
-        private void at(View v, MotionEvent e, int index) {
-            x = Math.max(0, Math.min(1, e.getX(index) / v.getWidth()));
-            y = Math.max(0, Math.min(1, e.getY(index) / v.getHeight()));
+        private float fx(View v, MotionEvent e, int i) { return Math.max(0, Math.min(1, e.getX(i) / v.getWidth())); }
+        private float fy(View v, MotionEvent e, int i) { return Math.max(0, Math.min(1, e.getY(i) / v.getHeight())); }
+
+        private final Runnable press = new Runnable() {
+            public void run() {
+                if (finger < 0 || pressed || most > 1) return;
+                pressed = true;
+                send("down", startX, startY);
+                ui.postDelayed(heartbeat, 500);
+            }
+        };
+
+        private final Runnable heartbeat = new Runnable() { // a finger held still has to say it is there
+            public void run() {
+                if (!pressed) return;
+                send("move", x, y);
+                ui.postDelayed(this, 500);
+            }
+        };
+
+        private void letGo() {
+            if (pressed) send("up", x, y);
+            pressed = false;
+            ui.removeCallbacks(press);
+            ui.removeCallbacks(heartbeat);
         }
 
         @Override public boolean onTouch(View v, MotionEvent e) {
             int action = e.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
+                letGo();
                 finger = e.getPointerId(0);
-                at(v, e, 0);
-                send("down");
-                ui.removeCallbacks(this);
-                ui.postDelayed(this, 500);
-                return true;
-            }
-            int index = e.findPointerIndex(finger);
-            if (index < 0) return true;
-            boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
-                    || (action == MotionEvent.ACTION_POINTER_UP && e.getPointerId(e.getActionIndex()) == finger);
-            at(v, e, index);
-            if (lifted) {
-                send("up");
+                most = 1;
+                x = startX = fx(v, e, 0);
+                y = startY = fy(v, e, 0);
+                began = SystemClock.uptimeMillis();
+                ui.postDelayed(press, WAIT);
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                if (e.getPointerCount() > most) {
+                    most = e.getPointerCount();
+                    sumX = sumY = 0;
+                    for (int i = 0; i < most; i++) {
+                        sumX += fx(v, e, i);
+                        sumY += fy(v, e, i);
+                    }
+                }
+                ui.removeCallbacks(press);
+                if (most >= 3) letGo();
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                int index = e.findPointerIndex(finger);
+                if (index < 0 || most >= 3) return true;
+                x = fx(v, e, index);
+                y = fy(v, e, index);
+                if (pressed && SystemClock.uptimeMillis() - sent >= 16) send("move", x, y);
+            } else if (action == MotionEvent.ACTION_UP) {
+                if (most >= 3) {
+                    if (SystemClock.uptimeMillis() - began < 800) send("close", sumX / most, sumY / most);
+                } else if (!pressed && most == 1) { // a quick tap, over before the wait was
+                    send("down", startX, startY);
+                    send("up", x, y);
+                }
+                letGo();
                 finger = -1;
-                ui.removeCallbacks(this);
-            } else if (action == MotionEvent.ACTION_MOVE && SystemClock.uptimeMillis() - sent >= 16) {
-                send("move");
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                letGo();
+                finger = -1;
             }
             return true;
-        }
-
-        public void run() { // a finger held still still has to say it is there
-            if (finger < 0) return;
-            send("move");
-            ui.postDelayed(this, 500);
         }
     }
 

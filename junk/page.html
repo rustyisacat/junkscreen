@@ -37,33 +37,66 @@ function spot(e, clamp) {
   if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return null;
   return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
 }
+// One finger taps and drags. Pressing waits a moment, so a three-finger tap does not click first.
+var pressed = false, timer = null, origin = null, most = 0, began = 0, centre = null;
+function press() {
+  if (finger === null || pressed || most > 1) return;
+  pressed = true; send('down', origin);
+}
+function letGo() {
+  clearTimeout(timer);
+  if (pressed) send('up', last);
+  pressed = false; finger = null;
+}
 function start(e, id) {
   var p = spot(e, false);
   if (finger !== null || !p) return;
-  finger = id; last = p; send('down', p);
+  finger = id; last = origin = p; most = 1; began = Date.now();
+  timer = setTimeout(press, 70);
 }
 function drag(e, id) {
   if (id !== finger) return;
   last = spot(e, true) || last;
-  if (Date.now() - sent >= 33) send('move', last);
+  if (pressed && Date.now() - sent >= 33) send('move', last);
 }
 function end(id) {
   if (id !== finger) return;
-  finger = null; send('up', last);
+  if (!pressed && most === 1) { pressed = true; send('down', origin); }
+  letGo();
+}
+function fingers(e) {
+  if (e.touches.length <= most) return;
+  most = e.touches.length;
+  clearTimeout(timer);
+  if (most < 3) return;
+  if (pressed) { send('up', last); pressed = false; }
+  var x = 0, y = 0;
+  for (var i = 0; i < most; i++) { var p = spot(e.touches[i], true) || { x: 0, y: 0 }; x += p.x; y += p.y; }
+  centre = { x: x / most, y: y / most };
+}
+function lifted(e) {
+  if (most < 3 || e.touches.length) return false;
+  if (Date.now() - began < 800) send('close', centre);
+  most = 0; finger = null;
+  return true;
 }
 function each(e, fn) {
   e.preventDefault();
   for (var i = 0; i < e.changedTouches.length; i++) fn(e.changedTouches[i], e.changedTouches[i].identifier);
 }
-document.addEventListener('touchstart', function (e) { each(e, start); }, { passive: false });
-document.addEventListener('touchmove', function (e) { each(e, drag); }, { passive: false });
-document.addEventListener('touchend', function (e) { each(e, function (t, id) { drag(t, id); end(id); }); }, { passive: false });
-document.addEventListener('touchcancel', function (e) { each(e, function (t, id) { end(id); }); }, { passive: false });
+document.addEventListener('touchstart', function (e) { each(e, start); fingers(e); }, { passive: false });
+document.addEventListener('touchmove', function (e) { if (most < 3) each(e, drag); else e.preventDefault(); }, { passive: false });
+document.addEventListener('touchend', function (e) {
+  e.preventDefault();
+  if (most >= 3) { lifted(e); return; }
+  each(e, function (t, id) { drag(t, id); end(id); });
+}, { passive: false });
+document.addEventListener('touchcancel', function (e) { e.preventDefault(); most = 0; letGo(); }, { passive: false });
 document.addEventListener('mousedown', function (e) { if (!e.button) start(e, 'mouse'); });
 document.addEventListener('mousemove', function (e) { drag(e, 'mouse'); });
 document.addEventListener('mouseup', function (e) { drag(e, 'mouse'); end('mouse'); });
 // a held finger that is not moving still has to say it is there
-setInterval(function () { if (finger !== null && Date.now() - sent >= 500) send('move', last); }, 100);
+setInterval(function () { if (pressed && Date.now() - sent >= 500) send('move', last); }, 100);
 // A dropped connection can leave the last picture up without any error, so check the server.
 var lost = false;
 setInterval(function () {

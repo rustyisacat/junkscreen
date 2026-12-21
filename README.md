@@ -14,6 +14,9 @@ junkscreen
 
 Ctrl+C removes the monitor.
 
+**Touch:** tap to click, drag to move things, and **tap with three fingers to close the window
+under them**. It only ever closes windows on the JunkScreen monitor, but it does not ask first.
+
 ## Android app (Android 5.0 or newer)
 
 Lower delay, full screen, and it finds your computer by itself. Get `junkscreen.apk` from
@@ -71,6 +74,6 @@ device, browser version and what happened.
 
 One finger (tap and drag), no sound, no keyboard. Delay is fine for chat, docs, music
 and dashboards, not for games. The stream uses about 10 Mbit/s.
-`--size 1920x1080` changes the monitor size; bigger is slower.
+The monitor is 1920×1080; `--size 1280x720` is lighter for weak devices or slow Wi-Fi.
 
 If you force-kill it (`kill -9`), the extra monitor stays until the next run.

@@ -1,5 +1,6 @@
 """The extra Hyprland monitor: create it, remove it, and make sure only one copy owns it."""
 import fcntl
+import json
 import re
 import subprocess
 
@@ -35,6 +36,27 @@ def create(width, height, run=subprocess.run):
         reply = _hyprctl(run, *args)
         if reply != "ok":
             raise RuntimeError(f"Hyprland refused to add the monitor: {reply}")
+
+
+def close_window(x, y, run=subprocess.run):
+    """Close the window shown at this spot of our monitor; never one anywhere else."""
+    try:
+        screens = json.loads(_hyprctl(run, "-j", "monitors"))
+        clients = json.loads(_hyprctl(run, "-j", "clients"))
+        ours = next(m for m in screens if m["name"] == NAME)
+        px = ours["x"] + x * ours["width"] / ours["scale"]
+        py = ours["y"] + y * ours["height"] / ours["scale"]
+        special = ours.get("specialWorkspace", {}).get("id", 0)
+        shown = (special, ours["activeWorkspace"]["id"])
+        under = [c for c in clients
+                 if c["monitor"] == ours["id"] and c["mapped"] and not c["hidden"]
+                 and c["workspace"]["id"] in shown and c["workspace"]["id"]
+                 and c["at"][0] <= px < c["at"][0] + c["size"][0] and c["at"][1] <= py < c["at"][1] + c["size"][1]]
+    except (ValueError, KeyError, StopIteration, TypeError):
+        return
+    if under:  # scratchpad over floating over tiled, then the most recently used
+        top = min(under, key=lambda c: (c["workspace"]["id"] != special, not c["floating"], c["focusHistoryID"]))
+        _hyprctl(run, "eval", f'hl.dispatch(hl.dsp.window.close({{window="address:{top["address"]}"}}))')
 
 
 def cleanup(steps):

@@ -6,7 +6,7 @@ import subprocess
 from .monitor import NAME
 
 COMMAND = ["wf-recorder", "-y", "-o", NAME, "-c", "h264_vaapi", "-d", "/dev/dri/renderD128", "-D", "-r", "60",
-           "-b", "0", "-p", "g=60", "-p", "b=8000000", "-m", "h264", "-f", "/dev/stdout"]
+           "-b", "0", "-p", "g=60", "-p", "b=16000000", "-m", "h264", "-f", "/dev/stdout"]
 
 
 def record():

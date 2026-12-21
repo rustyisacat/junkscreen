@@ -23,7 +23,7 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "j
 
 def main():
     args = argparse.ArgumentParser(prog="junkscreen", description=__doc__)
-    args.add_argument("--size", default="1280x720", help="monitor size (default: %(default)s)")
+    args.add_argument("--size", default="1920x1080", help="monitor size (default: %(default)s)")
     args.add_argument("--host", help="address to serve on (default: your home network card)")
     args.add_argument("--usb", action="store_true", help="open the app over a USB cable (needs USB debugging)")
     args.add_argument("--forget", action="store_true", help="unpair every device that used the app, then quit")
@@ -65,7 +65,7 @@ def main():
         monitor.create(width, height)
         time.sleep(0.5)  # give the new monitor a moment to be announced
         mouse = pointer.Pointer(monitor.NAME)
-        touch = pointer.Touch(mouse)
+        touch = pointer.Touch(mouse, close=monitor.close_window)
         try:
             httpd = server.make(key, touch.handle, source, host=address, port=PORT, code=code)
         except OSError as error:
