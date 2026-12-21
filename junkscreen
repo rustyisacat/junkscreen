@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from junk import monitor, pointer, server, video  # noqa: E402
+from junk import firewall, monitor, pointer, server, video  # noqa: E402
 
 PORT = 8730
 
@@ -57,7 +57,8 @@ def main():
     def stop(*_):
         raise KeyboardInterrupt
 
-    for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    for name in stops:
         signal.signal(name, stop)
     address, key = lan_address(), secrets.token_urlsafe(16)
     source, touch, mouse = video.Source(), None, None
@@ -74,28 +75,27 @@ def main():
         def watch():
             while True:
                 time.sleep(0.25)
-                touch.tick()
+                try:
+                    touch.tick()
+                except Exception:
+                    pass  # keep watching; the release is tried again
 
         threading.Thread(target=watch, daemon=True).start()
         url = f"http://{address}:{PORT}/?k={key}"
         subprocess.run(["qrencode", "-t", "ANSIUTF8", url])
         print(f"Scan the code, or open:\n  {url}\n")
-        if subprocess.run(["systemctl", "is-active", "--quiet", "ufw"]).returncode == 0:
-            print(f"Page will not load? Allow your network through the firewall once:\n"
-                  f"  sudo ufw allow from {subnet(address)} to any port {PORT} proto tcp\n")
+        print(firewall.help_text(subnet(address), PORT) + "\n")
         print("Ctrl+C removes the monitor.", flush=True)
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for name in stops:
             signal.signal(name, signal.SIG_IGN)
-        source.close()
+        steps = [source.close]
         if touch:
-            touch.release()
-            mouse.close()
-        monitor.remove()
-        held.close()
+            steps += [touch.release, mouse.close]
+        monitor.cleanup(steps + [monitor.remove, held.close])
 
 
 if __name__ == "__main__":

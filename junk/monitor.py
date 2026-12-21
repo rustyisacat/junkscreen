@@ -37,6 +37,15 @@ def create(width, height, run=subprocess.run):
             raise RuntimeError(f"Hyprland refused to add the monitor: {reply}")
 
 
+def cleanup(steps):
+    """Run every step: one failure must not leave the monitor behind."""
+    for step in steps:
+        try:
+            step()
+        except Exception as error:
+            print(f"junkscreen: cleanup step failed: {error}")
+
+
 def lock(path):
     handle = open(path, "w")
     try:

@@ -147,8 +147,8 @@ class Touch:
 
     def _up(self):
         if self.held:
-            self.held = False
             self.pointer.up()
+            self.held = False
 
     def tick(self):
         with self.lock:

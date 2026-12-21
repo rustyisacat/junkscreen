@@ -64,5 +64,17 @@ document.addEventListener('mousemove', function (e) { drag(e, 'mouse'); });
 document.addEventListener('mouseup', function (e) { drag(e, 'mouse'); end('mouse'); });
 // a held finger that is not moving still has to say it is there
 setInterval(function () { if (finger !== null && Date.now() - sent >= 500) send('move', last); }, 100);
+// A dropped connection can leave the last picture up without any error, so check the server.
+var lost = false;
+setInterval(function () {
+  var x = new XMLHttpRequest();
+  x.open('GET', '/ping' + key);
+  x.timeout = 2000;
+  x.onloadend = function () {
+    if (x.status !== 204) { lost = true; return; }
+    if (lost) { lost = false; connect(); }
+  };
+  x.send();
+}, 3000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) connect(); });
 </script>

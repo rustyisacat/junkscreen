@@ -22,7 +22,7 @@ Ctrl+C removes the monitor.
 
 ## Page will not load?
 
-If you run a firewall, `junkscreen` prints the command that lets your network in, like:
+`junkscreen` prints what lets your network in (commands for ufw and firewalld), like:
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 8730 proto tcp

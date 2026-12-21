@@ -50,6 +50,8 @@ def make(key, on_touch, source, host="0.0.0.0", port=8730):
                 self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             elif path == "/stream":
                 self.stream()
+            elif path == "/ping":
+                self.reply(204)
             elif path:
                 self.reply(404)
 
@@ -60,12 +62,17 @@ def make(key, on_touch, source, host="0.0.0.0", port=8730):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
-            seen = 0
+            seen, data = 0, None
             try:
                 with source.viewer():
                     self.wfile.write(b"--frame\r\n")
-                    while frame := source.next(seen, timeout=5):
-                        seen, data = frame
+                    while True:
+                        frame = source.next(seen, timeout=5)
+                        if frame:
+                            seen, data = frame
+                        elif data is None:
+                            break  # nothing to show yet: ending makes the page retry
+                        # otherwise repeat the last picture, since ending would freeze the page
                         # the closing boundary goes with the picture so the browser shows it at once
                         self.wfile.write(b"Content-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s\r\n--frame\r\n"
                                          % (len(data), data))
