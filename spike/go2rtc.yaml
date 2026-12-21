@@ -1,0 +1,13 @@
+api:
+  listen: ":8730"
+  username: "junk"
+  password: "${JS_KEY}"
+  allow_paths: ["/stream.html", "/video-stream.js", "/video-rtc.js", "/api/ws", "/api/frame.jpeg"]
+rtsp:
+  listen: ""
+webrtc:
+  listen: ":8555"
+srtp:
+  listen: ""
+streams:
+  screen: "exec:./wf-recorder -y -o junkscreen -c h264_vaapi -d /dev/dri/renderD128 -m flv -D -r 60 -b 0 -p g=30 -p b=8000000 -f /dev/stdout"
