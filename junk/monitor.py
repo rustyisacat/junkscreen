@@ -1,6 +1,6 @@
-"""The extra Hyprland monitor: create it, remove it, and make sure only one copy owns it."""
-import fcntl
+"""The extra Hyprland monitor: create it and remove it. Also the one-copy lock every desktop uses."""
 import json
+import os
 import re
 import subprocess
 
@@ -71,7 +71,12 @@ def cleanup(steps):
 def lock(path):
     handle = open(path, "w")
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         handle.close()
         raise AlreadyRunning("junkscreen is already running")

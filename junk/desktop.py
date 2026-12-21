@@ -1,11 +1,14 @@
 """Which desktop is running, and the handful of things that differ between them."""
 import shutil
 import subprocess
+import sys
 
-from . import h264, monitor, pointer, portal, sway, video
+from . import h264, monitor, pointer, portal, sway, video, windows
 
 
-def pick(env):
+def pick(env, platform=sys.platform):
+    if platform == "win32":
+        return "windows"
     if env.get("HYPRLAND_INSTANCE_SIGNATURE"):
         return "hyprland"
     if env.get("SWAYSOCK"):
@@ -48,6 +51,9 @@ class Sway(sway.Sway, Wlroots):
 
 def open_desktop(name, runtime_dir, config):
     """(desktop, what still has to be installed for it)"""
+    if name == "windows":
+        need = windows.missing()
+        return (None if need else windows.Windows()), need
     if name == "portal":
         need = portal.missing()
         return (None if need else portal.Portal(config / "portal-token")), need

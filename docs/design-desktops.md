@@ -21,3 +21,10 @@ Promising every compositor: the README lists only what was tested. macOS.
 ## Testing
 Sway headless on this machine; KDE and GNOME in containers if they run there; Windows in the
 Omarchy Windows VM (software encoding only, so GPU encoders stay untested), removed afterwards.
+
+## What the Windows work settled
+
+- The driver is installed by `windows/install.ps1` (nefcon creates `Root\MttVDD`), pinned to release 26.12.3.
+- The screen is switched with two scheduled tasks running as administrator, so JunkScreen itself runs without it.
+- Capture is `gdigrab`: it works without a graphics card. `ddagrab` could not start in the VM.
+- Closing the console window does not unwind Python, so a console handler removes the screen.

@@ -4,6 +4,7 @@ import select
 import subprocess
 import tempfile
 
+from . import windows
 from .monitor import NAME
 
 def command(output):
@@ -18,12 +19,18 @@ def record(output=NAME):
     return proc
 
 
-def chunks(fd, quiet=0.002, most=1 << 20):
+def _ready(fd, quiet):
+    if os.name == "nt":
+        return windows.pipe_ready(fd, quiet)
+    return bool(select.select([fd], [], [], quiet)[0])
+
+
+def chunks(fd, quiet=0.002, most=1 << 20, ready=_ready):
     """Everything written in one burst is one frame, so send it as soon as the pipe goes quiet."""
     pending = bytearray()
     while part := os.read(fd, most):
         pending += part
-        if len(pending) < most and select.select([fd], [], [], quiet)[0]:
+        if len(pending) < most and ready(fd, quiet):
             continue
         yield bytes(pending)
         pending.clear()

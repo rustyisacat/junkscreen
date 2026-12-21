@@ -17,3 +17,10 @@ def help_text(net, ports, active=_active):
             f"port port={p} protocol=tcp accept'" for p in ports)
     listed = " and ".join(str(p) for p in ports)
     return start + f"If you run a firewall, allow TCP port {listed} from {net}."
+
+
+def windows_help(net, ports):
+    listed = ",".join(str(p) for p in ports)
+    return ("Page or app will not connect? install.ps1 adds this rule; to add it by hand, as administrator:\n"
+            f"  netsh advfirewall firewall add rule name=JunkScreen dir=in action=allow protocol=TCP "
+            f"localport={listed} remoteip={net}")

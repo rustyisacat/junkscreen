@@ -42,3 +42,16 @@ def app_hosts(address, usb):
     if usb and address not in ("127.0.0.1", "0.0.0.0"):
         hosts.append("127.0.0.1")
     return hosts
+
+
+def pick_windows(addresses, route):
+    """Windows has no `ip`; take the address traffic leaves by, assuming a usual home /24."""
+    home = [a for a in addresses if any(ipaddress.ip_address(a) in n for n in HOME)]
+    if not home:
+        return None
+    address = route if route in home else home[0]
+    return address, str(ipaddress.ip_network(f"{address}/24", strict=False))
+
+
+def addresses():
+    return socket.gethostbyname_ex(socket.gethostname())[2]

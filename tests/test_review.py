@@ -63,6 +63,31 @@ class PortTest(LinkTest):
         self.assertIn("no VA-API here", said[0])
 
 
+class NoRecorderTest(unittest.TestCase):
+    def test_a_recorder_that_cannot_start_is_explained(self):
+        import tempfile
+        from pathlib import Path
+        said = []
+        with tempfile.TemporaryDirectory() as d:
+            paired = pairing.Pairing(Path(d), "123456")
+
+            def record():
+                raise OSError("the virtual monitor is gone")
+
+            link = applink.serve(paired, print, record, "127.0.0.1", 0, pairing.certificate(Path(d)), size=(8, 8),
+                                 release=lambda: None, report=said.append)
+            self.addCleanup(link.shutdown)
+            ctx = ssl._create_unverified_context()
+            with ctx.wrap_socket(socket.create_connection(link.server_address, timeout=4)) as s:
+                s.sendall(message(1, b'{"code": "123456"}'))
+                while s.recv(4096):
+                    pass
+            deadline = time.monotonic() + 3
+            while not said and time.monotonic() < deadline:
+                time.sleep(0.05)
+        self.assertIn("the virtual monitor is gone", said[0])
+
+
 class TypedCodeTest(unittest.TestCase):
     def test_typing_in_a_browser_closes_app_pairing(self):
         used = []

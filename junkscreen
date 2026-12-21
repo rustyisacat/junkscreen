@@ -5,7 +5,6 @@ import os
 import secrets
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -13,7 +12,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from junk import applink, desktop, firewall, monitor, network, pairing, pointer, server, video  # noqa: E402
+from junk import applink, desktop, discovery, firewall, monitor, network, pairing, pointer, server, video, windows  # noqa: E402
 
 PORT = 8730
 APP_PORT = 8731
@@ -36,24 +35,29 @@ def main():
     except ValueError as error:
         args.error(str(error))
     running = desktop.pick(os.environ)
-    if not (os.environ.get("XDG_RUNTIME_DIR") and running):
+    runtime = CONFIG if running == "windows" else os.environ.get("XDG_RUNTIME_DIR")
+    if not (runtime and running):
         sys.exit("junkscreen: run this from a terminal inside your Hyprland, Sway, KDE or GNOME session")
-    screen, need = desktop.open_desktop(running, Path(os.environ["XDG_RUNTIME_DIR"]), CONFIG)
-    missing = need + [c for c in ("qrencode", "ip") if not shutil.which(c)]
+    runtime = Path(runtime)
+    screen, need = desktop.open_desktop(running, runtime, CONFIG)
+    missing = need + ([] if running == "windows" else [c for c in ("qrencode", "ip") if not shutil.which(c)])
     if missing:
         sys.exit("junkscreen: please install " + ", ".join(missing))
     try:
-        held = monitor.lock(Path(os.environ["XDG_RUNTIME_DIR"]) / "junkscreen.lock")
+        runtime.mkdir(parents=True, exist_ok=True)
+        held = monitor.lock(runtime / "junkscreen.lock")
     except monitor.AlreadyRunning as error:
         sys.exit(str(error))
 
     def stop(*_):
         raise KeyboardInterrupt
 
-    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    stops = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", "SIGBREAK")
+                  if hasattr(signal, n))
     for name in stops:
         signal.signal(name, stop)
-    picked = network.pick(network.links(), network.route())
+    picked = (network.pick_windows(network.addresses(), network.route()) if running == "windows"
+              else network.pick(network.links(), network.route()))
     if options.host:
         address, net = options.host, f"{options.host}/32"
     elif picked:
@@ -67,12 +71,14 @@ def main():
     apps, announce = [], None
     try:
         screen.create(width, height)
+        if running == "windows":
+            keep = windows.on_console_close(screen.remove)
         source = video.Source(screen.jpeg)
         time.sleep(0.5)  # give the new monitor a moment to be announced
         mouse = screen.pointer()
         touch = pointer.Touch(mouse, close=screen.close_window)
         paired = None
-        if shutil.which("openssl"):
+        if pairing.can_make_certificate():
             paired = pairing.Pairing(CONFIG, code)
             cert = pairing.certificate(CONFIG)
 
@@ -85,11 +91,9 @@ def main():
                     listen(host)
             except OSError as error:
                 sys.exit(f"junkscreen: cannot serve the app on port {APP_PORT}: {error.strerror}")
-            if shutil.which("avahi-publish"):
-                announce = subprocess.Popen(["avahi-publish", "-s", socket.gethostname(), "_junkscreen._tcp",
-                                             str(APP_PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            announce = discovery.announce(address, APP_PORT)
         else:
-            print("Install openssl to use the Android app.")
+            print("Install openssl (or: pip install cryptography) to use the Android app.")
         try:
             httpd = server.make(key, touch.handle, source, host=address, port=PORT, code=code,
                                 on_typed=paired.stop_pairing if paired else None)
@@ -113,9 +117,11 @@ def main():
 
         threading.Thread(target=watch, daemon=True).start()
         url = f"http://{address}:{PORT}/?k={key}"
-        subprocess.run(["qrencode", "-t", "ANSIUTF8"], input=url, text=True)  # stdin keeps the key out of ps
+        if shutil.which("qrencode"):
+            subprocess.run(["qrencode", "-t", "ANSIUTF8"], input=url, text=True)  # stdin keeps the key out of ps
         print(f"Scan the code, or no camera? Open this and type {code[:3]} {code[3:]}:\n  http://{address}:{PORT}\n")
-        print(firewall.help_text(net, [PORT, APP_PORT] if apps else [PORT]) + "\n")
+        show_help = firewall.windows_help if running == "windows" else firewall.help_text
+        print(show_help(net, [PORT, APP_PORT] if apps else [PORT]) + "\n")
         print("Ctrl+C removes the monitor.", flush=True)
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -127,7 +133,7 @@ def main():
             signal.signal(name, signal.SIG_IGN)
         steps = [app.shutdown for app in apps]
         if announce:
-            steps.append(announce.terminate)
+            steps.append(announce)
         if source:
             steps.append(source.close)
         if touch:

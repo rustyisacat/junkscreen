@@ -17,6 +17,26 @@ Ctrl+C removes the monitor.
 **Touch:** tap to click, drag to move things, and **tap with three fingers to close the window
 under them**. It only ever closes windows on the JunkScreen monitor, but it does not ask first.
 
+## Windows
+
+Download this repo (Code → Download ZIP), unzip it somewhere you will keep it, and run once in that folder:
+
+```bat
+powershell -ExecutionPolicy Bypass -File windows\install.ps1
+```
+
+It asks for administrator rights and installs Python, ffmpeg, the open-source
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver), two tasks that
+switch that screen on and off, and a firewall rule for devices on your own network. Then
+double-click `windows\junkscreen.bat`. `windows\uninstall.ps1` removes the driver, tasks and
+rule (Python and ffmpeg stay).
+
+Tested on **Windows 11 in a virtual machine**, with the app on a Galaxy View connected through
+a USB cable: picture, taps and three-finger close. Not yet tried on a real PC or over Wi-Fi, and
+video encoding on a graphics card (NVIDIA, Intel, AMD) is untested; the VM used the processor.
+Windows does not let a normal program touch windows running as administrator, so taps on those
+do nothing.
+
 ## Android app (Android 5.0 or newer)
 
 Lower delay, full screen, and it finds your computer by itself. Get `junkscreen.apk` from
@@ -41,7 +61,7 @@ first pairing. Someone already tampering with your Wi-Fi at that first moment co
 your computer; later connections are protected. `junkscreen --forget` unpairs every device.
 The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints how).
 
-## You need
+## You need (Linux)
 
 - Linux with **Hyprland** (Lua config, 0.55 or newer; tested on Omarchy, Hyprland 0.57) or
   **Sway** (tested on 1.12 in a headless session, not yet on a real Sway desktop).
@@ -86,4 +106,4 @@ One finger (tap and drag), no sound, no keyboard. Delay is fine for chat, docs, 
 and dashboards, not for games. The stream uses about 10 Mbit/s.
 The monitor is 1920×1080; `--size 1280x720` is lighter for weak devices or slow Wi-Fi.
 
-If you force-kill it (`kill -9`), the extra monitor stays until the next run.
+If you force-kill it (`kill -9`, or Task Manager on Windows), the extra monitor stays until the next run.

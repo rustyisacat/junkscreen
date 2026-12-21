@@ -92,7 +92,11 @@ class Server:
             if token:
                 reply["token"] = token
             _send(sock, OK, json.dumps(reply).encode())
-            proc = self.record()
+            try:
+                proc = self.record()
+            except OSError as error:
+                self.report(f"junkscreen: cannot record the screen: {error}")
+                return
             with self.lock:
                 if self.closed:
                     proc.terminate()
