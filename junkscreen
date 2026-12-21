@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """Turn any device with a web browser into a second monitor."""
 import argparse
-import ipaddress
-import json
 import os
 import secrets
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -15,40 +12,25 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from junk import firewall, monitor, pointer, server, video  # noqa: E402
+from junk import firewall, monitor, network, pointer, server, video  # noqa: E402
 
 PORT = 8730
-
-
-def lan_address():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("1.1.1.1", 80))  # picks the route; sends nothing
-        except OSError:
-            sys.exit("junkscreen: no network connection")
-        return s.getsockname()[0]
-
-
-def subnet(address):
-    links = json.loads(subprocess.run(["ip", "-j", "-4", "addr"], capture_output=True, text=True).stdout or "[]")
-    for link in links:
-        for a in link.get("addr_info", []):
-            if a.get("local") == address:
-                return str(ipaddress.ip_network(f"{address}/{a['prefixlen']}", strict=False))
-    return f"{address}/32"
 
 
 def main():
     args = argparse.ArgumentParser(prog="junkscreen", description=__doc__)
     args.add_argument("--size", default="1280x720", help="monitor size (default: %(default)s)")
+    args.add_argument("--host", help="address to serve on (default: your home network card)")
     options = args.parse_args()
     try:
         width, height = monitor.parse_size(options.size)
     except ValueError as error:
         args.error(str(error))
-    missing = [c for c in ("hyprctl", "wf-recorder", "qrencode") if not shutil.which(c)]
+    missing = [c for c in ("hyprctl", "wf-recorder", "qrencode", "ip") if not shutil.which(c)]
     if missing:
         sys.exit("junkscreen: please install " + ", ".join(missing))
+    if not (os.environ.get("XDG_RUNTIME_DIR") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")):
+        sys.exit("junkscreen: run this from a terminal inside your Hyprland session")
     try:
         held = monitor.lock(Path(os.environ["XDG_RUNTIME_DIR"]) / "junkscreen.lock")
     except monitor.AlreadyRunning as error:
@@ -60,7 +42,14 @@ def main():
     stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
     for name in stops:
         signal.signal(name, stop)
-    address, key = lan_address(), secrets.token_urlsafe(16)
+    picked = network.pick(network.links(), network.route())
+    if options.host:
+        address, net = options.host, f"{options.host}/32"
+    elif picked:
+        address, net = picked
+    else:
+        sys.exit("junkscreen: no home network found; connect to Wi-Fi or use --host")
+    key, code = secrets.token_urlsafe(16), f"{secrets.randbelow(10 ** 6):06d}"
     source, touch, mouse = video.Source(), None, None
     try:
         monitor.create(width, height)
@@ -68,9 +57,9 @@ def main():
         mouse = pointer.Pointer(monitor.NAME)
         touch = pointer.Touch(mouse)
         try:
-            httpd = server.make(key, touch.handle, source, port=PORT)
+            httpd = server.make(key, touch.handle, source, host=address, port=PORT, code=code)
         except OSError as error:
-            sys.exit(f"junkscreen: cannot open port {PORT}: {error.strerror}")
+            sys.exit(f"junkscreen: cannot serve on {address}:{PORT}: {error.strerror}")
 
         def watch():
             while True:
@@ -82,13 +71,15 @@ def main():
 
         threading.Thread(target=watch, daemon=True).start()
         url = f"http://{address}:{PORT}/?k={key}"
-        subprocess.run(["qrencode", "-t", "ANSIUTF8", url])
-        print(f"Scan the code, or open:\n  {url}\n")
-        print(firewall.help_text(subnet(address), PORT) + "\n")
+        subprocess.run(["qrencode", "-t", "ANSIUTF8"], input=url, text=True)  # stdin keeps the key out of ps
+        print(f"Scan the code, or no camera? Open this and type {code[:3]} {code[3:]}:\n  http://{address}:{PORT}\n")
+        print(firewall.help_text(net, PORT) + "\n")
         print("Ctrl+C removes the monitor.", flush=True)
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+    except (OSError, RuntimeError) as error:
+        sys.exit(f"junkscreen: {error}")
     finally:
         for name in stops:
             signal.signal(name, signal.SIG_IGN)

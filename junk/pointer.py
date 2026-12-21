@@ -1,5 +1,4 @@
 """A virtual mouse on the extra monitor, spoken in the raw Wayland protocol."""
-import math
 import os
 import socket
 import struct
@@ -119,7 +118,7 @@ class Pointer:
 
 
 def _fraction(n):
-    return type(n) in (int, float) and math.isfinite(n) and 0 <= n <= 1
+    return type(n) in (int, float) and 0 <= n <= 1  # also false for nan and huge numbers
 
 
 class Touch:

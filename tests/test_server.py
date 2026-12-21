@@ -34,7 +34,7 @@ class ServerTest(unittest.TestCase):
         return reply.status, reply.read()
 
     def test_every_route_needs_the_key(self):
-        for method, path in (("GET", "/"), ("GET", "/stream"), ("POST", "/touch"), ("GET", "/?k=wrong"),
+        for method, path in (("GET", "/stream"), ("POST", "/touch"), ("GET", "/?k=wrong"),
                              ("GET", "/?k=%C3%A9")):
             self.assertEqual(self.ask(method, path)[0], 403, path)
         self.assertEqual(self.touches, [])

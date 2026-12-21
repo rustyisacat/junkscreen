@@ -1,6 +1,7 @@
 """Runs wf-recorder on the extra monitor and hands each viewer the newest JPEG."""
 import contextlib
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -25,12 +26,16 @@ def frames(stream):
 
 
 def record():
-    return subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+    log = tempfile.TemporaryFile()
+    proc = subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=log, bufsize=0)
+    proc.log = log
+    return proc
 
 
 class Source:
-    def __init__(self, start=record):
+    def __init__(self, start=record, report=print):
         self._start, self._proc, self._viewers = start, None, 0
+        self._report, self._said = report, None
         self._latest = (0, b"")
         self._new = threading.Condition()
 
@@ -61,6 +66,17 @@ class Source:
         with self._new:
             if self._proc is proc:  # it died on its own
                 self._proc = None
+                self._explain(getattr(proc, "log", None))
+
+    def _explain(self, log):
+        if not log:
+            return
+        log.seek(0)
+        lines = log.read().decode(errors="replace").strip().splitlines()[-4:]
+        message = "junkscreen: the screen recorder stopped:\n  " + "\n  ".join(lines or ["(it printed nothing)"])
+        if message != self._said:
+            self._said = message
+            self._report(message)
 
     def next(self, after, timeout):
         """The newest (number, jpeg) later than `after`, or None."""

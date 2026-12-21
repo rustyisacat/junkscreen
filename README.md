@@ -4,7 +4,7 @@
 
 <!-- demo.gif goes here -->
 
-Run one command, scan the code, and an old tablet or phone becomes a real extra
+Run one command, scan the QR code (or type a 6-digit code), and an old tablet or phone becomes a real extra
 monitor with touch. Nothing to install on the device: it just needs a web browser.
 
 ```sh
@@ -18,7 +18,7 @@ Ctrl+C removes the monitor.
 
 - Linux with **Hyprland** using a Lua config (0.55 or newer). Built and tested on Omarchy, Hyprland 0.57.
 - `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
-- The device and computer on the same Wi-Fi.
+- The device and computer on the same Wi-Fi. On a VPN and it picks the wrong address? Use `--host`.
 
 ## Page will not load?
 
@@ -30,7 +30,8 @@ sudo ufw allow from 192.168.1.0/24 to any port 8730 proto tcp
 
 ## Use it on trusted home Wi-Fi only
 
-The link carries a new random key every run, and nothing works without it. The traffic
+Every run makes a new random key, carried by the QR link, and a 6-digit code for devices
+without a camera (typing turns off after five wrong tries). The traffic
 is plain HTTP, though: someone who can sniff your network could see the screen and the
 key, and could then control the mouse. Do not use it on public or shared networks.
 
