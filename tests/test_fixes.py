@@ -74,7 +74,7 @@ class CleanupTest(unittest.TestCase):
 
 class FirewallTest(unittest.TestCase):
     def help(self, running):
-        return firewall.help_text("10.0.0.0/24", 8730, active=lambda name: name == running)
+        return firewall.help_text("10.0.0.0/24", [8730], active=lambda name: name == running)
 
     def test_each_firewall_gets_its_own_command(self):
         self.assertIn("sudo ufw allow from 10.0.0.0/24 to any port 8730 proto tcp", self.help("ufw"))

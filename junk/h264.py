@@ -1,0 +1,26 @@
+"""The app's video: raw H.264 from wf-recorder, cut where the recorder pauses."""
+import os
+import select
+import subprocess
+
+from .monitor import NAME
+
+COMMAND = ["wf-recorder", "-y", "-o", NAME, "-c", "h264_vaapi", "-d", "/dev/dri/renderD128", "-D", "-r", "60",
+           "-b", "0", "-p", "g=60", "-p", "b=8000000", "-m", "h264", "-f", "/dev/stdout"]
+
+
+def record():
+    return subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+
+
+def chunks(fd, quiet=0.002, most=1 << 20):
+    """Everything written in one burst is one frame, so send it as soon as the pipe goes quiet."""
+    pending = bytearray()
+    while part := os.read(fd, most):
+        pending += part
+        if len(pending) < most and select.select([fd], [], [], quiet)[0]:
+            continue
+        yield bytes(pending)
+        pending.clear()
+    if pending:
+        yield bytes(pending)

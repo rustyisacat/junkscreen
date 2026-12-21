@@ -6,13 +6,14 @@ def _active(name):
     return subprocess.run(["systemctl", "is-active", "--quiet", name]).returncode == 0
 
 
-def help_text(net, port, active=_active):
-    start = "Page will not load? "
+def help_text(net, ports, active=_active):
+    start = "Page or app will not connect? "
     if active("ufw"):
-        return start + (f"Allow your network through the firewall once:\n"
-                        f"  sudo ufw allow from {net} to any port {port} proto tcp")
+        return start + "Allow your network through the firewall once:" + "".join(
+            f"\n  sudo ufw allow from {net} to any port {p} proto tcp" for p in ports)
     if active("firewalld"):
-        rule = f"rule family=ipv4 source address={net} port port={port} protocol=tcp accept"
-        return start + (f"Allow your network through the firewall (until it restarts):\n"
-                        f"  sudo firewall-cmd --add-rich-rule='{rule}'")
-    return start + f"If you run a firewall, allow TCP port {port} from {net}."
+        return start + "Allow your network through the firewall (until it restarts):" + "".join(
+            f"\n  sudo firewall-cmd --add-rich-rule='rule family=ipv4 source address={net} "
+            f"port port={p} protocol=tcp accept'" for p in ports)
+    listed = " and ".join(str(p) for p in ports)
+    return start + f"If you run a firewall, allow TCP port {listed} from {net}."
