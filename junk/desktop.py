@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import sys
 
-from . import h264, monitor, pointer, portal, sway, video, windows
+from . import gnome, h264, monitor, pointer, portal, sway, video, windows
 
 
 def pick(env, platform=sys.platform):
@@ -13,7 +13,10 @@ def pick(env, platform=sys.platform):
         return "hyprland"
     if env.get("SWAYSOCK"):
         return "sway"
-    if {"KDE", "GNOME"} & set(env.get("XDG_CURRENT_DESKTOP", "").split(":")):
+    names = env.get("XDG_CURRENT_DESKTOP", "").split(":")
+    if "GNOME" in names:
+        return "gnome"
+    if "KDE" in names:
         return "portal"
     return None
 
@@ -54,6 +57,9 @@ def open_desktop(name, runtime_dir, config):
     if name == "windows":
         need = windows.missing()
         return (None if need else windows.Windows()), need
+    if name == "gnome":
+        need = portal.missing()
+        return (None if need else gnome.Gnome()), need
     if name == "portal":
         need = portal.missing()
         return (None if need else portal.Portal(config / "portal-token")), need

@@ -6,10 +6,18 @@ import subprocess
 import tempfile
 
 LEFT = 0x110
+H264 = (("vah264enc", ["bitrate=16000", "key-int-max=60", "b-frames=0", "target-usage=7"]),
+        ("x264enc", ["tune=zerolatency", "speed-preset=ultrafast", "bitrate=16000", "key-int-max=60"]),
+        ("openh264enc", ["bitrate=16000000", "gop-size=60", "complexity=low"]))
+
+
+def _has_element(name):
+    return subprocess.run(["gst-inspect-1.0", "--exists", name]).returncode == 0
 
 
 class Portal:
     def __init__(self, token, bus=None):
+        self.report, self.has = print, _has_element
         self.token, self.bus = token, bus or DBus()
         self.session = self.node = None
         self.real = self.wanted = (0, 0)
@@ -31,7 +39,11 @@ class Portal:
         self.node, properties = started["streams"][0]
         self.wanted = (width, height)
         self.real = tuple(properties.get("size") or self.wanted)  # GNOME sizes it from what we ask for
-        if started.get("restore_token"):
+        if not started.get("devices", 0) & 2:
+            self.token.unlink(missing_ok=True)  # remembering this would keep touch off for good
+            self.report("junkscreen: touch will not work: in your desktop's sharing box, turn on "
+                        '"Allow Remote Interaction", then start junkscreen again.')
+        elif started.get("restore_token"):
             self.token.parent.mkdir(parents=True, exist_ok=True)
             self.token.touch(mode=0o600)
             self.token.write_text(started["restore_token"])
@@ -62,21 +74,27 @@ class Portal:
     def pipeline(self, fd, kind):
         real = "video/x-raw,width=%d,height=%d" % self.real
         wanted = "video/x-raw,width=%d,height=%d" % self.wanted
-        encode = (["jpegenc", "quality=80"] if kind == "jpeg" else
-                  ["vah264enc", "bitrate=16000", "key-int-max=60", "b-frames=0", "target-usage=7", "!",
-                   "video/x-h264,stream-format=byte-stream"])
-        return ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={self.node}", "always-copy=true",
+        encode = ["jpegenc", "quality=80"] if kind == "jpeg" else self._h264()
+        return ["gst-launch-1.0", "-q", "pipewiresrc", *([] if fd is None else [f"fd={fd}"]), f"path={self.node}", "always-copy=true",
                 "keepalive-time=200", "!", real, "!", "videoconvert", "!", "videoscale", "!", wanted, "!",
                 *encode, "!", "fdsink", "fd=1"]
+
+    def _h264(self):
+        """The graphics chip's encoder if there is one, else one that runs on the processor."""
+        for name, settings in H264:
+            if self.has(name):
+                return [name, *settings, "!", "video/x-h264,stream-format=byte-stream"]
+        raise OSError("no H.264 encoder: install gst-plugin-va (graphics chip) or gst-plugins-ugly (processor)")
 
     def _record(self, kind):
         fd = self.bus.pipewire()  # each recorder needs its own connection
         log = tempfile.TemporaryFile()
         try:
             proc = subprocess.Popen(self.pipeline(fd, kind), stdout=subprocess.PIPE, stderr=log, bufsize=0,
-                                    pass_fds=[fd])
+                                    pass_fds=[] if fd is None else [fd])
         finally:
-            os.close(fd)
+            if fd is not None:
+                os.close(fd)
         proc.log = log
         return proc
 

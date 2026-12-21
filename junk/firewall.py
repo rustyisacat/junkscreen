@@ -3,7 +3,10 @@ import subprocess
 
 
 def _active(name):
-    return subprocess.run(["systemctl", "is-active", "--quiet", name]).returncode == 0
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", name], capture_output=True).returncode == 0
+    except FileNotFoundError:  # a Linux without systemd
+        return False
 
 
 def help_text(net, ports, active=_active):

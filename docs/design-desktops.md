@@ -28,3 +28,10 @@ Omarchy Windows VM (software encoding only, so GPU encoders stay untested), remo
 - The screen is switched with two scheduled tasks running as administrator, so JunkScreen itself runs without it.
 - Capture is `gdigrab`: it works without a graphics card. `ddagrab` could not start in the VM.
 - Closing the console window does not unwind Python, so a console handler removes the screen.
+
+## What the GNOME test changed
+
+- GNOME does not go through the portal. It gives the portal no size for a virtual monitor, so
+  xdg-desktop-portal (1.22) refuses every absolute pointer position. `junk/gnome.py` talks to Mutter directly.
+- The portal path (KDE) reports missing "remote interaction" permission and does not remember such a grant.
+- Without a VA-API encoder the portal and GNOME paths fall back to x264 or OpenH264.

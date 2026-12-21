@@ -7,6 +7,7 @@ from junk import desktop, portal
 class FakeBus:
     def __init__(self, size=(1920, 1080)):
         self.size, self.requests, self.calls, self.closed = size, [], [], False
+        self.devices = 3  # keyboard and pointer granted
 
     def request(self, iface, method, signature, args, options):
         self.requests.append((iface, method, options))
@@ -14,7 +15,7 @@ class FakeBus:
             return {"session_handle": "/s"}
         if method == "Start":
             props = {"size": self.size} if self.size else {}
-            return {"streams": [(44, props)], "restore_token": "tok2"}
+            return {"streams": [(44, props)], "restore_token": "tok2", "devices": self.devices}
         return {}
 
     def call(self, iface, method, signature, args):
@@ -32,7 +33,9 @@ class PortalTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.token = Path(folder.name) / "portal-token"
-        return portal.Portal(self.token, bus or FakeBus())
+        desk = portal.Portal(self.token, bus or FakeBus())
+        desk.has = lambda name: True  # not whatever this computer happens to have
+        return desk
 
     def options(self, bus, method):
         return next(o for _, m, o in bus.requests if m == method)
@@ -52,6 +55,33 @@ class PortalTest(unittest.TestCase):
         again = FakeBus()
         portal.Portal(self.token, again).create(1920, 1080)
         self.assertEqual(self.options(again, "SelectDevices")["restore_token"], ("s", "tok2"))
+
+    def test_without_remote_interaction_it_says_so_and_asks_again_next_time(self):
+        bus, said = FakeBus(), []
+        bus.devices = 0  # GNOME's switch left off: picture only
+        desk = self.make(bus)
+        desk.report = said.append
+        self.token.write_text("old")
+        desk.create(1920, 1080)
+        self.assertIn("Allow Remote Interaction", said[0])
+        self.assertFalse(self.token.exists())
+
+    def test_encodes_without_a_graphics_chip_encoder(self):
+        desk = self.make()
+        desk.create(1920, 1080)
+        for present, used in (({"vah264enc", "x264enc"}, "vah264enc"), ({"x264enc", "openh264enc"}, "x264enc"),
+                              ({"openh264enc"}, "openh264enc")):
+            desk.has = present.__contains__
+            line = desk.pipeline(7, "h264")
+            self.assertIn(used, line)
+            self.assertIn("video/x-h264,stream-format=byte-stream", line)
+
+    def test_no_h264_encoder_at_all_is_explained(self):
+        desk = self.make()
+        desk.create(1920, 1080)
+        desk.has = lambda name: False
+        with self.assertRaisesRegex(OSError, "gst-plugin-va"):
+            desk.pipeline(7, "h264")
 
     def test_pointer_moves_in_monitor_pixels(self):
         bus = FakeBus()
@@ -89,9 +119,8 @@ class PortalTest(unittest.TestCase):
         desk.remove()
         self.assertTrue(bus.closed)
 
-    def test_kde_and_gnome_use_the_portal(self):
+    def test_kde_uses_the_portal(self):
         self.assertEqual(desktop.pick({"XDG_CURRENT_DESKTOP": "KDE"}), "portal")
-        self.assertEqual(desktop.pick({"XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}), "portal")
 
 
 if __name__ == "__main__":

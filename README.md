@@ -68,11 +68,14 @@ The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints h
 
 - Linux with **Hyprland** (Lua config, 0.55 or newer; tested on Omarchy, Hyprland 0.57) or
   **Sway** (tested on 1.12 in a headless session, not yet on a real Sway desktop).
-- Or **KDE Plasma** (tested on 6.8 in a container, not yet on a real desktop). Needs
-  `python-gobject`, `gstreamer`, `gst-plugin-pipewire`, `gst-plugins-good`, and for the app
-  `gst-plugin-va`. The first run asks you to allow screen sharing and remote control. Three-finger
-  close does nothing on KDE, because the system will not say which window is under your fingers.
-- `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
+- Or **GNOME** (tested on 51 in a container, not yet on a real desktop) or **KDE Plasma** (tested on
+  6.8 in a container, not yet on a real desktop). Both need `python-gobject`, `gstreamer`,
+  `gst-plugin-pipewire` and `gst-plugins-good`. For the app's video add `gst-plugin-va` (graphics
+  chip) or `gst-plugins-ugly` (processor, works anywhere but uses more of it).
+  Three-finger close does nothing on these two, because neither says which window is under your fingers.
+- On KDE the first run asks you to allow screen sharing and remote control. GNOME asks nothing:
+  JunkScreen uses GNOME's own screen interface, which a GNOME update could change.
+- `qrencode` and `python3` everywhere, plus `wf-recorder` on Hyprland and Sway: `sudo pacman -S wf-recorder qrencode python`
 - For the app: `openssl`, plus `avahi` so it can find your computer. The app's video also needs
   a graphics chip that can encode H.264 through VA-API (tested on AMD).
 - The device and computer on the same Wi-Fi. On a VPN and it picks the wrong address? Use `--host`.
