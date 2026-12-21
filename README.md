@@ -1,0 +1,52 @@
+# JunkScreen
+
+**Your junk drawer has a second monitor in it.**
+
+<!-- demo.gif goes here -->
+
+Run one command, scan the code, and an old tablet or phone becomes a real extra
+monitor with touch. Nothing to install on the device: it just needs a web browser.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rustyisacat/junkscreen/main/install.sh | bash
+junkscreen
+```
+
+Ctrl+C removes the monitor.
+
+## You need
+
+- Linux with **Hyprland** using a Lua config (0.55 or newer). Built and tested on Omarchy, Hyprland 0.57.
+- `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
+- The device and computer on the same Wi-Fi.
+
+## Page will not load?
+
+If you run a firewall, `junkscreen` prints the command that lets your network in, like:
+
+```sh
+sudo ufw allow from 192.168.1.0/24 to any port 8730 proto tcp
+```
+
+## Use it on trusted home Wi-Fi only
+
+The link carries a new random key every run, and nothing works without it. The traffic
+is plain HTTP, though: someone who can sniff your network could see the screen and the
+key, and could then control the mouse. Do not use it on public or shared networks.
+
+## Works on
+
+| Device | Browser | Notes |
+|---|---|---|
+| Samsung Galaxy View (SM-T670, Android 5.1.1) | Chrome 50 | picture and touch; median delay 160 ms, 90% under 220 ms |
+
+Only devices someone has actually tried are listed. Tried another? Open an issue with the
+device, browser version and what happened.
+
+## Limits
+
+One finger (tap and drag), no sound, no keyboard. Delay is fine for chat, docs, music
+and dashboards, not for games. The stream uses about 10 Mbit/s.
+`--size 1920x1080` changes the monitor size; bigger is slower.
+
+If you force-kill it (`kill -9`), the extra monitor stays until the next run.

@@ -29,29 +29,18 @@ monitor behind, or letting anyone else on the Wi-Fi see or control the screen.
 - Already installed: gpu-screen-recorder, ffmpeg, qrencode, python3, node.
 
 ## Approaches
-| Approach | Good | Bad |
-|---|---|---|
-| A. wayvnc + noVNC | Least code, very old browsers work | Choppy for moving windows |
-| B. Hardware H.264 sent to the browser with go2rtc (pick) | Smooth, falls back to other formats for weak browsers, no install on device | We write the glue and the touch path, one extra download |
-| C. Sunshine + Moonlight | Best video | Needs an app on the device, so it is not "any browser" |
-
-B is the pick (Claude's call): it is the only one that is both smooth and browser-only.
+| Approach | Result |
+|---|---|
+| A. wayvnc + noVNC | not tried |
+| B. H.264 through go2rtc | tried: 531 ms median delay on the Galaxy View (Chrome 50), too slow |
+| C. Sunshine + Moonlight | rejected: needs an app on the device |
+| D. Motion JPEG from wf-recorder, served by our own small server (used) | 160 ms median, works in old browsers without a tap; uses about 10 Mbit/s |
 
 ## Parts
-1. **Monitor:** create a Hyprland headless output sized to the device, remove it on exit.
-2. **Video:** capture only that output, encode on the GPU, hand it to go2rtc.
-3. **Page:** full-screen video, sends touches back.
-4. **Input:** turns touches into pointer events on that output only.
-5. **Command:** starts all of it, prints the QR code.
+1. Monitor: a Hyprland headless output, removed on exit.
+2. Video: wf-recorder captures only that output as Motion JPEG.
+3. Server: one page, one video stream, one touch endpoint, on port 8730.
+4. Input: a Wayland virtual pointer bound to that output.
 
-Security: the QR link carries a random one-time key, and our server refuses anything
-without it. go2rtc's control page listens on this computer only. Its video port (8555) is
-open to the Wi-Fi, but the video is encrypted and only starts after a keyed handshake.
-It is for trusted home Wi-Fi, and the README says so.
-
-## First thing to prove (before the rest)
-Capture a headless output and play it on the Galaxy View. If capture fails or delay is
-unusable, stop and revisit the approach. No latency figure has been measured yet.
-
-## Left to the builder
-Language of the glue, page layout, default resolution and bitrate, how input is injected.
+Security: the link carries a random one-time key and everything without it is refused.
+Traffic is plain HTTP, so it is for trusted home Wi-Fi only, and the README says so.
