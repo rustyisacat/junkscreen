@@ -1,0 +1,35 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}#s{position:fixed;left:8px;bottom:8px;color:#888;font:14px monospace}</style>
+<video id="v" autoplay muted playsinline></video><div id="s">connecting</div>
+<script>
+var v=document.getElementById('v'),s=document.getElementById('s');
+function start(){
+  var ms=new MediaSource(),sb,q=[],ws;
+  v.src=URL.createObjectURL(ms);
+  function pump(){ if(sb&&!sb.updating&&q.length) sb.appendBuffer(q.shift()); }
+  function live(){
+    if(!sb||!sb.buffered.length) return;
+    var end=sb.buffered.end(sb.buffered.length-1), lag=end-v.currentTime;
+    if(lag>0.5) v.currentTime=end-0.05;
+    v.playbackRate=lag>0.12?1.15:1;
+    if(!sb.updating&&v.currentTime-sb.buffered.start(0)>10) sb.remove(sb.buffered.start(0),v.currentTime-5);
+    if(v.paused) v.play();
+    s.textContent='buffer '+Math.round(lag*1000)+' ms';
+  }
+  ms.addEventListener('sourceopen',function(){
+    ws=new WebSocket('ws://'+location.host+'/api/ws?src=screen');
+    ws.binaryType='arraybuffer';
+    ws.onopen=function(){ws.send(JSON.stringify({type:'mse',value:'avc1.640029,avc1.64001f,avc1.42e01e'}));};
+    ws.onmessage=function(e){
+      if(typeof e.data==='string'){
+        var m=JSON.parse(e.data);
+        if(m.type==='mse'){sb=ms.addSourceBuffer(m.value);sb.addEventListener('updateend',function(){live();pump();});}
+        else s.textContent=m.value;
+      } else {q.push(e.data);pump();}
+    };
+    ws.onclose=function(){setTimeout(start,1000);};
+  });
+}
+document.addEventListener("click",function(){v.play();});
+start();
+</script>

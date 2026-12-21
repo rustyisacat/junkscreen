@@ -2,7 +2,8 @@ api:
   listen: ":8730"
   username: "junk"
   password: "${JS_KEY}"
-  allow_paths: ["/stream.html", "/video-stream.js", "/video-rtc.js", "/api/ws", "/api/frame.jpeg"]
+  static_dir: "www"
+  allow_paths: ["/", "/stream.html", "/video-stream.js", "/video-rtc.js", "/api/ws", "/api/frame.jpeg"]
 rtsp:
   listen: ""
 webrtc:
