@@ -1,7 +1,8 @@
 """Which desktop is running, and the handful of things that differ between them."""
+import shutil
 import subprocess
 
-from . import monitor, sway
+from . import h264, monitor, pointer, portal, sway, video
 
 
 def pick(env):
@@ -9,13 +10,29 @@ def pick(env):
         return "hyprland"
     if env.get("SWAYSOCK"):
         return "sway"
+    if {"KDE", "GNOME"} & set(env.get("XDG_CURRENT_DESKTOP", "").split(":")):
+        return "portal"
     return None
 
 
-class Hyprland:
+class Wlroots:
+    """Hyprland and Sway share the recorder and the virtual mouse."""
+    output = None
+
+    def jpeg(self):
+        return video.record(self.output)
+
+    def h264(self):
+        return h264.record(self.output)
+
+    def pointer(self):
+        return pointer.Pointer(self.output)
+
+
+class Hyprland(Wlroots):
     def create(self, width, height):
         monitor.create(width, height)
-        return monitor.NAME
+        self.output = monitor.NAME
 
     def remove(self):
         monitor.remove()
@@ -24,8 +41,16 @@ class Hyprland:
         monitor.close_window(x, y, run=subprocess.run)
 
 
-def open_desktop(name, runtime_dir):
-    """(desktop, the command it needs)"""
-    if name == "sway":
-        return sway.Sway(runtime_dir / "junkscreen.output"), "swaymsg"
-    return Hyprland(), "hyprctl"
+class Sway(sway.Sway, Wlroots):
+    def create(self, width, height):
+        self.output = super().create(width, height)
+
+
+def open_desktop(name, runtime_dir, config):
+    """(desktop, what still has to be installed for it)"""
+    if name == "portal":
+        need = portal.missing()
+        return (None if need else portal.Portal(config / "portal-token")), need
+    tool = "swaymsg" if name == "sway" else "hyprctl"
+    need = [c for c in (tool, "wf-recorder") if not shutil.which(c)]
+    return (Sway(runtime_dir / "junkscreen.output") if name == "sway" else Hyprland()), need

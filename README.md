@@ -45,6 +45,10 @@ The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints h
 
 - Linux with **Hyprland** (Lua config, 0.55 or newer; tested on Omarchy, Hyprland 0.57) or
   **Sway** (tested on 1.12 in a headless session, not yet on a real Sway desktop).
+- Or **KDE Plasma** (tested on 6.8 in a container, not yet on a real desktop). Needs
+  `python-gobject`, `gstreamer`, `gst-plugin-pipewire`, `gst-plugins-good`, and for the app
+  `gst-plugin-va`. The first run asks you to allow screen sharing and remote control. Three-finger
+  close presses Alt+F4 on the window under your fingers.
 - `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
 - For the app: `openssl`, plus `avahi` so it can find your computer. The app's video also needs
   a graphics chip that can encode H.264 through VA-API (tested on AMD).
