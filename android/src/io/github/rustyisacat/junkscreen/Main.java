@@ -26,6 +26,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -52,6 +55,7 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
     private Connection connection;
     private String chosen;         // computer to use: a name, an address, or "usb"
     private String typedCode;
+    private boolean typingAddress;
     private int monitorWidth, monitorHeight;
 
     @Override public void onCreate(Bundle state) {
@@ -149,8 +153,8 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
             }
             public void onServiceLost(final NsdServiceInfo lost) {
                 ui.post(new Runnable() { public void run() {
-                    computers.remove(lost.getServiceName());
-                    if (chosen == null) list(null);
+                    synchronized (computers) { computers.remove(lost.getServiceName()); }
+                    if (chosen == null && !typingAddress) list(null);
                 } });
             }
         };
@@ -167,8 +171,8 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
                 ui.post(new Runnable() { public void run() {
                     resolving = false;
                     if (s != null && s.getHost() != null) {
-                        computers.put(s.getServiceName(), s.getHost().getHostAddress());
-                        if (chosen == null) list(null);
+                        synchronized (computers) { computers.put(s.getServiceName(), s.getHost().getHostAddress()); }
+                        if (chosen == null && !typingAddress) list(null);
                     }
                     resolve();
                 } });
@@ -212,6 +216,7 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
     }
 
     private void list(String note) {
+        typingAddress = false;
         clear((note == null ? "" : note + "\n\n")
                 + (computers.isEmpty() ? "Looking for computers running junkscreen…" : "Tap your computer"));
         for (final String name : computers.keySet()) {
@@ -221,6 +226,7 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
     }
 
     private void address() {
+        typingAddress = true;
         clear("Your computer's address, like 192.168.1.20");
         final EditText field = field("address", InputType.TYPE_CLASS_PHONE);
         button("Connect", new Runnable() { public void run() {
@@ -234,7 +240,9 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         clear(note + "\nType the code shown on your computer");
         final EditText field = field("123 456", InputType.TYPE_CLASS_NUMBER);
         button("Pair", new Runnable() { public void run() {
-            typedCode = field.getText().toString();
+            String typed = field.getText().toString().trim();
+            if (typed.length() == 0) return;
+            typedCode = typed;
             start();
         } });
         button("Back", new Runnable() { public void run() { onBackPressed(); } });
@@ -245,7 +253,7 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         clear("This computer's identity is not the one you paired with.\n"
                 + "If you reinstalled junkscreen, forget it and pair again.\nOtherwise do not connect.");
         button("Forget and pair again", new Runnable() { public void run() {
-            saved.edit().remove("pin").remove("token").apply();
+            saved.edit().remove("pin." + chosen).apply();
             start();
         } });
         button("Back", new Runnable() { public void run() { onBackPressed(); } });
@@ -263,8 +271,6 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         stop();
         if (chosen == null) {
             list(null);
-        } else if (saved.getString("token", null) == null && typedCode == null) {
-            askCode("");
         } else {
             clear("Connecting…\n(Back to choose another computer)");
             connection = new Connection();
@@ -277,13 +283,32 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         connection = null;
     }
 
-    /** Where to try now: a discovered computer keeps working after its address changes. */
-    private String address(String computer) {
-        if (computer.equals("usb")) return "127.0.0.1";
-        String found = computers.get(computer);
-        if (found != null) return found;
-        if (computer.matches("[0-9.]+")) return computer;
-        return saved.getString("last", null);
+    /** Places to try, best first. Others are only tried with the pin, so a stranger learns nothing. */
+    private List<String> addresses(String computer) {
+        List<String> all = new ArrayList<String>();
+        if (computer.equals("usb")) {
+            all.add("127.0.0.1");
+            return all;
+        }
+        synchronized (computers) {
+            String found = computers.get(computer);
+            if (found != null) all.add(found);
+            if (computer.matches("[0-9.]+")) all.add(computer);
+            String last = saved.getString("last." + computer, null);
+            if (last != null) all.add(last);
+            if (saved.getString("pin." + computer, null) != null) all.addAll(computers.values());
+        }
+        return new ArrayList<String>(new LinkedHashSet<String>(all));
+    }
+
+    /** After a new address, Android may not say so; asking again does. */
+    private void rediscover() {
+        synchronized (computers) { computers.clear(); }
+        toResolve.clear();
+        if (discovery != null) {
+            try { nsd.stopServiceDiscovery(discovery); } catch (IllegalArgumentException ignored) { }
+            discover();
+        }
     }
 
     private final class Connection extends Thread {
@@ -291,6 +316,8 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         private volatile Link link;
         final LinkedBlockingQueue<byte[]> touches = new LinkedBlockingQueue<byte[]>();
         private final String computer = chosen;
+        private final String code = typedCode;
+        private int tries;
 
         void cancel() {
             cancelled = true;
@@ -311,6 +338,7 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
                     later(new Runnable() { public void run() { changed(); } });
                     return;
                 } catch (IOException e) {
+                    if (++tries % 4 == 0) later(new Runnable() { public void run() { rediscover(); } });
                     later(new Runnable() { public void run() {
                         clear("Cannot reach your computer. Trying again…\n"
                                 + "Is junkscreen running, and port 8731 allowed?\n(Back to choose another)");
@@ -326,41 +354,50 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
 
         private void session() throws IOException, JSONException {
             while (surface == null && !cancelled) SystemClock.sleep(100);
-            final String host = address(computer);
-            if (host == null) throw new IOException("not found yet");
-            String pin = saved.getString("pin", null), token = saved.getString("token", null);
-            final String code = token == null ? typedCode : null; // a paired device never pairs twice
-            Link open = new Link(host, PORT, pin);
+            List<String> places = addresses(computer);
+            if (places.isEmpty()) throw new IOException("not found yet");
+            final String host = places.get(tries % places.size());
+            boolean usb = computer.equals("usb");
+            String pin = usb ? null : saved.getString("pin." + computer, null);
+            Link open;
+            try {
+                open = new Link(host, PORT, pin);
+            } catch (Link.Changed e) {
+                if (tries % places.size() != 0) throw new IOException("another computer is there now");
+                throw e;
+            }
+            final String identity = open.certSha256();
+            String token = saved.getString("token." + identity, null);
+            if (token == null && code == null) {
+                open.close();
+                ask("");
+                return;
+            }
             link = open;
             Screen screen = null;
             Thread writer = null;
             try {
                 if (cancelled) return;
                 JSONObject hello = new JSONObject();
-                if (code != null) hello.put("code", code); else hello.put("token", token);
+                if (token != null) hello.put("token", token); else hello.put("code", code);
                 open.send(Link.HELLO, hello.toString().getBytes("UTF-8"));
                 Link.Message reply = open.read();
                 if (reply.type != Link.OK) {
-                    final boolean typed = code != null;
-                    if (!typed && typedCode != null) { // forgotten on the computer, but we hold its code
-                        saved.edit().remove("token").commit();
-                        return;
+                    if (token != null) { // unpaired on the computer
+                        saved.edit().remove("token." + identity).commit();
+                        if (code == null) ask("This device is no longer paired.");
+                    } else {
+                        ask("That code did not work.");
                     }
-                    ui.post(new Runnable() { public void run() {
-                        if (connection != Connection.this) return;
-                        typedCode = null;
-                        if (!typed) saved.edit().remove("token").apply();
-                        askCode(typed ? "That code did not work." : "This device is no longer paired.");
-                    } });
-                    finished = true;
                     return;
                 }
                 JSONObject ok = new JSONObject(new String(reply.body, "UTF-8"));
-                SharedPreferences.Editor edit = saved.edit().putString("pin", open.certSha256());
-                if (ok.has("token")) edit.putString("token", ok.getString("token"));
-                if (!computer.equals("usb")) edit.putString("last", host);
+                SharedPreferences.Editor edit = saved.edit();
+                if (ok.has("token")) edit.putString("token." + identity, ok.getString("token"));
+                if (!computer.equals("usb")) edit.putString("pin." + computer, identity).putString("last." + computer, host);
                 edit.apply();
-                typedCode = null;
+                tries = 0;
+                ui.post(new Runnable() { public void run() { typedCode = null; } });
                 final int width = ok.getInt("width"), height = ok.getInt("height");
                 screen = new Screen(surface, width, height);
                 writer = writer(open);
@@ -383,6 +420,16 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
                 open.close();
                 touches.clear();
             }
+        }
+
+        /** Stop this connection and show the code screen. */
+        private void ask(final String note) {
+            finished = true;
+            ui.post(new Runnable() { public void run() {
+                if (connection != Connection.this) return;
+                typedCode = null;
+                askCode(note);
+            } });
         }
 
         private Thread writer(final Link open) {

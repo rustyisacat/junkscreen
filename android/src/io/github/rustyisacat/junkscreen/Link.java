@@ -65,7 +65,7 @@ final class Link {
         }
         socket = made;
         in = new DataInputStream(new BufferedInputStream(socket.getInputStream(), 1 << 16));
-        out = new DataOutputStream(socket.getOutputStream());
+        out = new DataOutputStream(new java.io.BufferedOutputStream(socket.getOutputStream(), 8192)); // one record a message
     }
 
     private static String sha256(X509Certificate cert) throws CertificateException {

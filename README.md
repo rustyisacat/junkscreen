@@ -56,7 +56,8 @@ sudo ufw allow from 192.168.1.0/24 to any port 8730 proto tcp
 ## Use it on trusted home Wi-Fi only
 
 Every run makes a new random key, carried by the QR link, and a 6-digit code for devices
-without a camera (typing turns off after five wrong tries). The traffic
+without a camera (typing turns off after five wrong tries). Once the code has been typed into a
+browser, it no longer pairs the app until you restart, because it crossed the network unencrypted. The traffic
 is plain HTTP, though: someone who can sniff your network could see the screen and the
 key, and could then control the mouse. Do not use it on public or shared networks.
 

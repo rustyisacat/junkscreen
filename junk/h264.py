@@ -2,6 +2,7 @@
 import os
 import select
 import subprocess
+import tempfile
 
 from .monitor import NAME
 
@@ -10,7 +11,10 @@ COMMAND = ["wf-recorder", "-y", "-o", NAME, "-c", "h264_vaapi", "-d", "/dev/dri/
 
 
 def record():
-    return subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+    log = tempfile.TemporaryFile()
+    proc = subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=log, bufsize=0)
+    proc.log = log
+    return proc
 
 
 def chunks(fd, quiet=0.002, most=1 << 20):

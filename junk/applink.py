@@ -1,11 +1,13 @@
 """The app's connection: TLS, length-prefixed messages, video down and touches up."""
 import json
 import queue
+import select
 import socket
 import ssl
 import struct
 import subprocess
 import threading
+import time
 
 from . import h264
 
@@ -16,15 +18,17 @@ BACKLOG = 30            # frames waiting to be sent: half a second
 
 
 class Server:
-    def __init__(self, pairing, on_touch, record, host, port, cert, size, release, limit, patience):
+    def __init__(self, pairing, on_touch, record, host, port, cert, size, release, limit, patience, report):
         self.pairing, self.on_touch, self.record = pairing, on_touch, record
-        self.size, self.release, self.patience = size, release, patience
+        self.size, self.release, self.patience, self.report = size, release, patience, report
+        self.limit, self.hello_time = limit, 10
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(*cert)
         self.listener = socket.create_server((host, port))
         self.server_address = self.listener.getsockname()
-        self.slots = threading.BoundedSemaphore(limit)
-        self.live, self.lock, self.closed = set(), threading.Lock(), False
+        self.waiting = []   # connections that have not said who they are, oldest first
+        self.viewers = 0
+        self.live, self.lock, self.closed, self.said = set(), threading.Lock(), False, None
         threading.Thread(target=self._accept, daemon=True).start()
 
     def _accept(self):
@@ -33,104 +37,154 @@ class Server:
                 raw, _ = self.listener.accept()
             except OSError:
                 return
-            if not self.slots.acquire(blocking=False):
+            # TLS wrapping empties the socket object, so keep a second handle for hanging up
+            try:
+                handle = raw.dup()
+            except OSError:
                 raw.close()
                 continue
-            threading.Thread(target=self._client, args=(raw,), daemon=True).start()
+            with self.lock:
+                self.waiting.append(handle)
+                oldest = self.waiting.pop(0) if len(self.waiting) > self.limit else None
+            if oldest:  # strangers make way for newcomers, never for paired devices
+                _hang_up(oldest)
+            threading.Thread(target=self._client, args=(raw, handle), daemon=True).start()
 
-    def _client(self, raw):
+    def _known(self, handle):
+        with self.lock:
+            if handle in self.waiting:
+                self.waiting.remove(handle)
+
+    def _client(self, raw, handle):
+        deadline = threading.Timer(self.hello_time, _hang_up, (handle,))
+        deadline.daemon = True
+        deadline.start()  # one limit for the whole handshake and greeting, however slowly it trickles
+        sock = None
         try:
-            raw.settimeout(10)
+            raw.settimeout(self.hello_time)
             raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             raw.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 262144)  # no seconds of video hiding here
-            with self.context.wrap_socket(raw, server_side=True) as sock:
-                self._session(sock)
+            sock = self.context.wrap_socket(raw, server_side=True)
+            kind, hello = _receive(sock)
+            deadline.cancel()
+            allowed, token = self.pairing.check(hello) if kind == HELLO else (False, None)
+            self._known(handle)
+            if not allowed:
+                return _send(sock, NO, b'{"why":"not paired or wrong code"}')
+            self._view(sock, token)
         except (OSError, EOFError, ValueError, RecursionError):
             pass  # a device dropping off or talking nonsense only ends its own connection
         finally:
+            deadline.cancel()
+            self._known(handle)
+            if sock:
+                sock.close()
             raw.close()
-            self.slots.release()
+            handle.close()
 
-    def _session(self, sock):
-        kind, hello = _receive(sock)
-        allowed, token = self.pairing.check(hello) if kind == HELLO else (False, None)
-        if not allowed:
-            return _send(sock, NO, b'{"why":"not paired or wrong code"}')
-        reply = {"width": self.size[0], "height": self.size[1]}
-        if token:
-            reply["token"] = token
-        _send(sock, OK, json.dumps(reply).encode())
-
-        # One TLS socket must not be read and written by two threads at once, so they take turns:
-        # this thread polls for touches in short slices while the other sends pictures.
-        proc = self.record()
+    def _view(self, sock, token):
         with self.lock:
-            if self.closed:
-                proc.terminate()
+            if self.viewers >= self.limit:
                 return
-            self.live.add(proc)
-        io = threading.Lock()
-        done = threading.Event()
-        sender = threading.Thread(target=self._pictures, args=(sock, proc, io, done), daemon=True)
-        sender.start()
+            self.viewers += 1
         try:
-            self._touches(sock, io, done)
+            reply = {"width": self.size[0], "height": self.size[1]}
+            if token:
+                reply["token"] = token
+            _send(sock, OK, json.dumps(reply).encode())
+            proc = self.record()
+            with self.lock:
+                if self.closed:
+                    proc.terminate()
+                    return
+                self.live.add(proc)
+            frames, done = queue.Queue(BACKLOG), threading.Event()
+            threading.Thread(target=self._collect, args=(proc, frames, done), daemon=True).start()
+            try:
+                self._exchange(sock, frames, done)
+            finally:
+                done.set()
+                self._stop(proc)
+                self.release()
         finally:
-            done.set()
-            self._stop(proc)
-            sender.join(timeout=3)
-            self.release()
+            with self.lock:
+                self.viewers -= 1
 
-    def _collect(self, proc, waiting, done):
+    def _collect(self, proc, frames, done):
         """Drain the recorder; if the device falls behind, start over at a keyframe."""
         try:
             for chunk in h264.chunks(proc.stdout.fileno()):
-                waiting.put_nowait(chunk)
-        except (OSError, ValueError, queue.Full):
+                frames.put_nowait(chunk)
+        except queue.Full:
             pass
-        done.set()
-
-    def _pictures(self, sock, proc, io, done):
-        waiting = queue.Queue(BACKLOG)
-        threading.Thread(target=self._collect, args=(proc, waiting, done), daemon=True).start()
-        try:
-            while not done.is_set():
-                try:
-                    chunk = waiting.get(timeout=0.1)
-                except queue.Empty:
-                    continue
-                with io:
-                    if done.is_set():
-                        break
-                    sock.settimeout(self.patience)  # too slow to keep up: drop it, the app reconnects
-                    _send(sock, VIDEO, chunk)
         except (OSError, ValueError):
             pass
+        else:
+            with self.lock:
+                died = proc in self.live  # the recorder ended and we did not stop it
+            if died:
+                self._explain(getattr(proc, "log", None))
         done.set()
 
-    def _touches(self, sock, io, done):
-        buf = bytearray()
+    def _explain(self, log):
+        lines = []
+        if log:
+            log.seek(0)
+            lines = log.read().decode(errors="replace").strip().splitlines()[-4:]
+        text = "junkscreen: the app's video recorder stopped:\n  " + "\n  ".join(lines or ["(it printed nothing)"])
+        if text != self.said:
+            self.said = text
+            self.report(text)
+
+    def _exchange(self, sock, frames, done):
+        """One thread does all reading and writing, so neither can starve the other."""
+        sock.setblocking(False)
+        incoming, outgoing = bytearray(), None
+        moved = time.monotonic()
         while not done.is_set():
-            with io:
-                sock.settimeout(0.005)
-                try:
+            try:
+                while True:  # everything that has arrived
                     part = sock.recv(LIMIT)
                     if not part:
                         return
-                    buf += part
-                except (TimeoutError, ssl.SSLWantReadError):
+                    incoming += part
+                    if len(incoming) > 16 * LIMIT:
+                        break
+            except (ssl.SSLWantReadError, ssl.SSLWantWriteError, BlockingIOError):
+                pass
+            if not self._touches(incoming):
+                return
+            if outgoing is None:
+                try:
+                    chunk = frames.get_nowait()
+                    outgoing, moved = memoryview(struct.pack(">BI", VIDEO, len(chunk)) + chunk), time.monotonic()
+                except queue.Empty:
                     pass
-            while len(buf) >= 5:
-                kind, size = struct.unpack_from(">BI", buf)
-                if kind != TOUCH or size > LIMIT:
-                    return
-                if len(buf) < 5 + size:
-                    break
-                msg = json.loads(bytes(buf[5:5 + size]))
-                del buf[:5 + size]
-                if isinstance(msg, dict):
-                    self.on_touch(msg)
-            done.wait(0.003)
+            blocked = False
+            if outgoing is not None:
+                try:
+                    sent = sock.send(outgoing)
+                    outgoing = outgoing[sent:] or None
+                    moved = time.monotonic()
+                except (ssl.SSLWantWriteError, ssl.SSLWantReadError, BlockingIOError):
+                    blocked = True
+                    if time.monotonic() - moved > self.patience:
+                        return  # too slow to keep up: drop it, the app reconnects
+            if not sock.pending() and (outgoing is None or blocked):
+                select.select([sock], [sock] if blocked else [], [], 0.003)
+
+    def _touches(self, incoming):
+        while len(incoming) >= 5:
+            kind, size = struct.unpack_from(">BI", incoming)
+            if kind != TOUCH or size > LIMIT:
+                return False
+            if len(incoming) < 5 + size:
+                break
+            msg = json.loads(bytes(incoming[5:5 + size]))
+            del incoming[:5 + size]
+            if isinstance(msg, dict):
+                self.on_touch(msg)
+        return True
 
     def _stop(self, proc):
         with self.lock:
@@ -142,6 +196,7 @@ class Server:
             proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             proc.kill()
+            proc.wait()
 
     def shutdown(self):
         with self.lock:
@@ -150,6 +205,13 @@ class Server:
         self.listener.close()
         for proc in live:
             self._stop(proc)
+
+
+def _hang_up(raw):
+    try:
+        raw.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
 
 
 def _send(sock, kind, payload):
@@ -176,5 +238,5 @@ def _receive(sock):
     return kind, content
 
 
-def serve(pairing, on_touch, record, host, port, cert, size, release, limit=8, patience=2):
-    return Server(pairing, on_touch, record, host, port, cert, size, release, limit, patience)
+def serve(pairing, on_touch, record, host, port, cert, size, release, limit=8, patience=2, report=print):
+    return Server(pairing, on_touch, record, host, port, cert, size, release, limit, patience, report)

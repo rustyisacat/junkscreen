@@ -56,6 +56,8 @@ def main():
         address, net = options.host, f"{options.host}/32"
     elif picked:
         address, net = picked
+    elif options.usb:
+        address, net = "127.0.0.1", "127.0.0.1/32"  # the cable needs no network
     else:
         sys.exit("junkscreen: no home network found; connect to Wi-Fi or use --host")
     key, code = secrets.token_urlsafe(16), f"{secrets.randbelow(10 ** 6):06d}"
@@ -66,11 +68,7 @@ def main():
         time.sleep(0.5)  # give the new monitor a moment to be announced
         mouse = pointer.Pointer(monitor.NAME)
         touch = pointer.Touch(mouse, close=monitor.close_window)
-        try:
-            httpd = server.make(key, touch.handle, source, host=address, port=PORT, code=code)
-        except OSError as error:
-            sys.exit(f"junkscreen: cannot serve on {address}:{PORT}: {error.strerror}")
-
+        paired = None
         if shutil.which("openssl"):
             paired = pairing.Pairing(CONFIG, code)
             cert = pairing.certificate(CONFIG)
@@ -80,9 +78,8 @@ def main():
                                           size=(width, height), release=touch.release))
 
             try:
-                listen(address)
-                if options.usb:
-                    listen("127.0.0.1")
+                for host in network.app_hosts(address, options.usb):
+                    listen(host)
             except OSError as error:
                 sys.exit(f"junkscreen: cannot serve the app on port {APP_PORT}: {error.strerror}")
             if shutil.which("avahi-publish"):
@@ -90,6 +87,12 @@ def main():
                                              str(APP_PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
             print("Install openssl to use the Android app.")
+        try:
+            httpd = server.make(key, touch.handle, source, host=address, port=PORT, code=code,
+                                on_typed=paired.stop_pairing if paired else None)
+        except OSError as error:
+            sys.exit(f"junkscreen: cannot serve on {address}:{PORT}: {error.strerror}")
+
         if options.usb:
             start = ["shell", "am", "start", "-n", f"{APP}/.Main", "--ez", "usb", "true", "--es", "code", code]
             for step in (["reverse", f"tcp:{APP_PORT}", f"tcp:{APP_PORT}"], start):

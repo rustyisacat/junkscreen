@@ -34,3 +34,11 @@ def route():
         except OSError:
             return None
         return s.getsockname()[0]
+
+
+def app_hosts(address, usb):
+    """Where the app listens. The USB cable arrives on 127.0.0.1."""
+    hosts = [address]
+    if usb and address not in ("127.0.0.1", "0.0.0.0"):
+        hosts.append("127.0.0.1")
+    return hosts

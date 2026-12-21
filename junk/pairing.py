@@ -54,6 +54,11 @@ class Pairing:
             self._save(self._load() + [_hash(token)])
             return True, token
 
+    def stop_pairing(self):
+        """No new devices this run; ones already paired still work."""
+        with self.lock:
+            self.wrong = TRIES
+
     def forget(self):
         with self.lock:
             self._save([])

@@ -42,7 +42,7 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def make(key, on_touch, source, host="0.0.0.0", port=8730, code=None, limit=32):
+def make(key, on_touch, source, host="0.0.0.0", port=8730, code=None, limit=32, on_typed=None):
     wrong = 0
     counting = threading.Lock()
 
@@ -84,6 +84,8 @@ def make(key, on_touch, source, host="0.0.0.0", port=8730, code=None, limit=32):
         def pair(self, typed):
             message = "" if typed is None else check(typed)
             if message is None:
+                if on_typed:
+                    on_typed()
                 self.send_response(303)
                 self.send_header("Location", "/?k=" + key)
                 self.send_header("Content-Length", "0")
