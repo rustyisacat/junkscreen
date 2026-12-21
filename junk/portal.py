@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import tempfile
 
-LEFT, ALT, F4 = 0x110, 0xffe9, 0xffc1
+LEFT = 0x110
 
 
 class Portal:
@@ -57,12 +57,7 @@ class Portal:
         return Mouse(self)
 
     def close_window(self, x, y):
-        """No portal lists windows, so click the one under the fingers and press Alt+F4."""
-        self.move(x, y)
-        self.down()
-        self.up()
-        for key, state in ((ALT, 1), (F4, 1), (F4, 0), (ALT, 0)):
-            self._notify("NotifyKeyboardKeysym", "(oa{sv}iu)", key, state)
+        """Nothing: no portal says what is under the fingers, and Alt+F4 could hit a window elsewhere."""
 
     def pipeline(self, fd, kind):
         real = "video/x-raw,width=%d,height=%d" % self.real

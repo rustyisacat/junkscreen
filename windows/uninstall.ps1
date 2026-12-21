@@ -4,11 +4,18 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     return
 }
 Get-ScheduledTask -TaskPath '\JunkScreen\' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
-Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object FriendlyName -eq 'Virtual Display Driver' |
-    ForEach-Object { pnputil /remove-device "$($_.InstanceId)" }
-Get-WindowsDriver -Online | Where-Object OriginalFileName -like '*mttvdd.inf' |
-    ForEach-Object { pnputil /delete-driver $_.Driver /uninstall /force }
-Get-ChildItem Cert:\LocalMachine\TrustedPublisher | Where-Object Subject -like 'CN=SignPath Foundation*' | Remove-Item
-Remove-Item -Recurse -Force C:\VirtualDisplayDriver -ErrorAction SilentlyContinue
+# only what install.ps1 recorded as added by it; a driver you installed yourself stays
+$record = 'HKLM:\SOFTWARE\JunkScreen'
+$added = Get-ItemProperty $record -ErrorAction SilentlyContinue
+if ($added.Driver -eq 1) {
+    Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\MttVDD' } |
+        ForEach-Object { pnputil /remove-device "$($_.InstanceId)" }
+    Get-WindowsDriver -Online | Where-Object OriginalFileName -like '*mttvdd.inf' |
+        ForEach-Object { pnputil /delete-driver $_.Driver /uninstall /force }
+}
+if ($added.Certificate) { Remove-Item "Cert:\LocalMachine\TrustedPublisher\$($added.Certificate)" -ErrorAction SilentlyContinue }
+if ($added.Folder -eq 1) { Remove-Item -Recurse -Force C:\VirtualDisplayDriver -ErrorAction SilentlyContinue }
+Remove-Item $record -ErrorAction SilentlyContinue
+Remove-Item "$PSScriptRoot\python.txt" -ErrorAction SilentlyContinue
 netsh advfirewall firewall delete rule name=JunkScreen | Out-Null
 Write-Host 'JunkScreen parts removed.' -ForegroundColor Green

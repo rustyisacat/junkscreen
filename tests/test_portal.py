@@ -64,14 +64,13 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(bus.calls[0], ("NotifyPointerMotionAbsolute", (44, 960.0, 270.0)))
         self.assertEqual([c[1] for c in bus.calls[1:]], [(272, 1), (272, 0)])
 
-    def test_close_window_clicks_it_then_presses_alt_f4(self):
+    def test_three_fingers_close_nothing_because_the_portal_cannot_say_what_is_there(self):
         bus = FakeBus()
         desk = self.make(bus)
         desk.create(1920, 1080)
+        before = len(bus.calls)
         desk.close_window(0.5, 0.5)
-        self.assertEqual([c[0] for c in bus.calls], ["NotifyPointerMotionAbsolute", "NotifyPointerButton",
-                         "NotifyPointerButton"] + ["NotifyKeyboardKeysym"] * 4)
-        self.assertEqual([c[1] for c in bus.calls[3:]], [(0xffe9, 1), (0xffc1, 1), (0xffc1, 0), (0xffe9, 0)])
+        self.assertEqual(bus.calls[before:], [])
 
     def test_picture_is_scaled_to_the_size_asked_for(self):
         desk = self.make(FakeBus(size=(1920, 1080)))

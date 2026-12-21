@@ -15,7 +15,8 @@ junkscreen
 Ctrl+C removes the monitor.
 
 **Touch:** tap to click, drag to move things, and **tap with three fingers to close the window
-under them**. It only ever closes windows on the JunkScreen monitor, but it does not ask first.
+under them** (Hyprland, Sway and Windows). It only ever closes windows on the JunkScreen monitor,
+but it does not ask first.
 
 ## Windows
 
@@ -29,7 +30,9 @@ It asks for administrator rights and installs Python, ffmpeg, the open-source
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver), two tasks that
 switch that screen on and off, and a firewall rule for devices on your own network. Then
 double-click `windows\junkscreen.bat`. `windows\uninstall.ps1` removes the driver, tasks and
-rule (Python and ffmpeg stay).
+rule (Python and ffmpeg stay). If you already use Virtual Display Driver, the installer stops and says
+so; `install.ps1 -UseExistingDriver` shares it, and JunkScreen then switches that screen off when
+it is not running.
 
 Tested on **Windows 11 in a virtual machine**, with the app on a Galaxy View connected through
 a USB cable: picture, taps and three-finger close. Not yet tried on a real PC or over Wi-Fi, and
@@ -68,7 +71,7 @@ The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints h
 - Or **KDE Plasma** (tested on 6.8 in a container, not yet on a real desktop). Needs
   `python-gobject`, `gstreamer`, `gst-plugin-pipewire`, `gst-plugins-good`, and for the app
   `gst-plugin-va`. The first run asks you to allow screen sharing and remote control. Three-finger
-  close presses Alt+F4 on the window under your fingers.
+  close does nothing on KDE, because the system will not say which window is under your fingers.
 - `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
 - For the app: `openssl`, plus `avahi` so it can find your computer. The app's video also needs
   a graphics chip that can encode H.264 through VA-API (tested on AMD).
