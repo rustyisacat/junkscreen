@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from junk import applink, firewall, h264, monitor, network, pairing, pointer, server, video  # noqa: E402
+from junk import applink, desktop, firewall, h264, monitor, network, pairing, pointer, server, video  # noqa: E402
 
 PORT = 8730
 APP_PORT = 8731
@@ -35,11 +35,13 @@ def main():
         width, height = monitor.parse_size(options.size)
     except ValueError as error:
         args.error(str(error))
-    missing = [c for c in ("hyprctl", "wf-recorder", "qrencode", "ip") if not shutil.which(c)]
+    running = desktop.pick(os.environ)
+    if not (os.environ.get("XDG_RUNTIME_DIR") and running):
+        sys.exit("junkscreen: run this from a terminal inside your Hyprland or Sway session")
+    screen, tool = desktop.open_desktop(running, Path(os.environ["XDG_RUNTIME_DIR"]))
+    missing = [c for c in (tool, "wf-recorder", "qrencode", "ip") if not shutil.which(c)]
     if missing:
         sys.exit("junkscreen: please install " + ", ".join(missing))
-    if not (os.environ.get("XDG_RUNTIME_DIR") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")):
-        sys.exit("junkscreen: run this from a terminal inside your Hyprland session")
     try:
         held = monitor.lock(Path(os.environ["XDG_RUNTIME_DIR"]) / "junkscreen.lock")
     except monitor.AlreadyRunning as error:
@@ -61,20 +63,21 @@ def main():
     else:
         sys.exit("junkscreen: no home network found; connect to Wi-Fi or use --host")
     key, code = secrets.token_urlsafe(16), f"{secrets.randbelow(10 ** 6):06d}"
-    source, touch, mouse = video.Source(), None, None
+    source, touch, mouse = None, None, None
     apps, announce = [], None
     try:
-        monitor.create(width, height)
+        output = screen.create(width, height)
+        source = video.Source(lambda: video.record(output))
         time.sleep(0.5)  # give the new monitor a moment to be announced
-        mouse = pointer.Pointer(monitor.NAME)
-        touch = pointer.Touch(mouse, close=monitor.close_window)
+        mouse = pointer.Pointer(output)
+        touch = pointer.Touch(mouse, close=screen.close_window)
         paired = None
         if shutil.which("openssl"):
             paired = pairing.Pairing(CONFIG, code)
             cert = pairing.certificate(CONFIG)
 
             def listen(host):
-                apps.append(applink.serve(paired, touch.handle, h264.record, host, APP_PORT, cert,
+                apps.append(applink.serve(paired, touch.handle, lambda: h264.record(output), host, APP_PORT, cert,
                                           size=(width, height), release=touch.release))
 
             try:
@@ -125,10 +128,11 @@ def main():
         steps = [app.shutdown for app in apps]
         if announce:
             steps.append(announce.terminate)
-        steps.append(source.close)
+        if source:
+            steps.append(source.close)
         if touch:
             steps += [touch.release, mouse.close]
-        monitor.cleanup(steps + [monitor.remove, held.close])
+        monitor.cleanup(steps + [screen.remove, held.close])
 
 
 if __name__ == "__main__":

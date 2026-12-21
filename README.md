@@ -43,7 +43,8 @@ The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints h
 
 ## You need
 
-- Linux with **Hyprland** using a Lua config (0.55 or newer). Built and tested on Omarchy, Hyprland 0.57.
+- Linux with **Hyprland** (Lua config, 0.55 or newer; tested on Omarchy, Hyprland 0.57) or
+  **Sway** (tested on 1.12 in a headless session, not yet on a real Sway desktop).
 - `wf-recorder`, `qrencode`, `python3`: `sudo pacman -S wf-recorder qrencode python`
 - For the app: `openssl`, plus `avahi` so it can find your computer. The app's video also needs
   a graphics chip that can encode H.264 through VA-API (tested on AMD).

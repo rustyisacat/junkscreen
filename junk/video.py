@@ -7,7 +7,8 @@ import time
 
 from .monitor import NAME
 
-COMMAND = ["wf-recorder", "-y", "-o", NAME, "-c", "mjpeg", "-x", "yuvj420p", "-D", "-r", "30",
+def command(output):
+    return ["wf-recorder", "-y", "-o", output, "-c", "mjpeg", "-x", "yuvj420p", "-D", "-r", "30",
            "-p", "qmin=4", "-p", "qmax=6", "-m", "mjpeg", "-f", "/dev/stdout"]
 
 
@@ -25,9 +26,9 @@ def frames(stream):
             del buf[:end + 2]
 
 
-def record():
+def record(output=NAME):
     log = tempfile.TemporaryFile()
-    proc = subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=log, bufsize=0)
+    proc = subprocess.Popen(command(output), stdout=subprocess.PIPE, stderr=log, bufsize=0)
     proc.log = log
     return proc
 

@@ -6,13 +6,14 @@ import tempfile
 
 from .monitor import NAME
 
-COMMAND = ["wf-recorder", "-y", "-o", NAME, "-c", "h264_vaapi", "-d", "/dev/dri/renderD128", "-D", "-r", "60",
+def command(output):
+    return ["wf-recorder", "-y", "-o", output, "-c", "h264_vaapi", "-d", "/dev/dri/renderD128", "-D", "-r", "60",
            "-b", "0", "-p", "g=60", "-p", "b=16000000", "-m", "h264", "-f", "/dev/stdout"]
 
 
-def record():
+def record(output=NAME):
     log = tempfile.TemporaryFile()
-    proc = subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=log, bufsize=0)
+    proc = subprocess.Popen(command(output), stdout=subprocess.PIPE, stderr=log, bufsize=0)
     proc.log = log
     return proc
 

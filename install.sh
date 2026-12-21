@@ -13,7 +13,8 @@ ln -sfn "$dir/junkscreen" "$bin/junkscreen"
 echo "Installed $bin/junkscreen"
 
 missing=()
-for c in python3 wf-recorder qrencode hyprctl; do command -v "$c" >/dev/null || missing+=("$c"); done
+for c in python3 wf-recorder qrencode; do command -v "$c" >/dev/null || missing+=("$c"); done
+command -v hyprctl >/dev/null || command -v swaymsg >/dev/null || missing+=("hyprland or sway")
 [ ${#missing[@]} -eq 0 ] || echo "Still needed: ${missing[*]}"
 for c in openssl avahi-publish; do command -v "$c" >/dev/null || echo "For the Android app, also install: $c"; done
 case ":$PATH:" in *":$bin:"*) ;; *) echo "Add $bin to your PATH" ;; esac
