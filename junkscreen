@@ -26,6 +26,10 @@ def main():
     args.add_argument("--host", help="address to serve on (default: your home network card)")
     args.add_argument("--usb", action="store_true", help="open the app over a USB cable (needs USB debugging)")
     args.add_argument("--forget", action="store_true", help="unpair every device that used the app, then quit")
+    sides = args.add_mutually_exclusive_group()
+    for where in monitor.SIDES:
+        sides.add_argument(f"--{where}", dest="side", action="store_const", const=where,
+                           help=f"put the monitor {where} of your screen (Hyprland; remembered)")
     options = args.parse_args()
     if options.forget:
         pairing.Pairing(CONFIG, "").forget()
@@ -43,10 +47,16 @@ def main():
     missing = need + ([] if running == "windows" else [c for c in ("qrencode", "ip") if not shutil.which(c)])
     if missing:
         sys.exit("junkscreen: please install " + ", ".join(missing))
+    if hasattr(screen, "side"):
+        screen.side = monitor.side(CONFIG, options.side)
+    elif options.side:
+        print("Choosing a side works on Hyprland only so far; move the screen in your display settings.")
     try:
         runtime.mkdir(parents=True, exist_ok=True)
         held = monitor.lock(runtime / "junkscreen.lock")
     except monitor.AlreadyRunning as error:
+        if options.side and hasattr(screen, "side") and monitor.place(options.side):
+            return print(f"Moved the monitor {options.side}.")
         sys.exit(str(error))
 
     def stop(*_):

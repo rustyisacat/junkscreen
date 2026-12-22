@@ -36,8 +36,10 @@ class Wlroots:
 
 
 class Hyprland(Wlroots):
+    side = "right"
+
     def create(self, width, height):
-        monitor.create(width, height)
+        monitor.create(width, height, side=self.side)
         self.output = monitor.NAME
 
     def remove(self):

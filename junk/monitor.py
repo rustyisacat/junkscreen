@@ -5,6 +5,7 @@ import re
 import subprocess
 
 NAME = "junkscreen"
+SIDES = {"right": "auto-right", "left": "auto-left", "above": "auto-up", "below": "auto-down"}
 
 
 class AlreadyRunning(Exception):
@@ -29,9 +30,38 @@ def remove(run=subprocess.run):
     _hyprctl(run, "output", "remove", NAME)
 
 
-def create(width, height, run=subprocess.run):
+def side(config, asked):
+    """Which side of the other screens ours goes on; the last one asked for is remembered."""
+    saved = config / "side"
+    if asked:
+        config.mkdir(parents=True, exist_ok=True)
+        saved.write_text(asked)
+        return asked
+    text = saved.read_text().strip() if saved.exists() else ""
+    return text if text in SIDES else "right"
+
+
+def _rule(width, height, where):
+    return f'hl.monitor({{output="{NAME}", mode="{width}x{height}@60", position="{SIDES[where]}", scale=1}})'
+
+
+def place(where, run=subprocess.run):
+    """Move the monitor of a JunkScreen that is already running."""
+    try:
+        ours = next(m for m in json.loads(_hyprctl(run, "-j", "monitors")) if m["name"] == NAME)
+        rule = _rule(ours["width"], ours["height"], where)
+    except (ValueError, KeyError, StopIteration, TypeError):
+        return False
+    if _hyprctl(run, "eval", rule) != "ok":
+        return False
+    # a recorder reads the monitor's spot once, when it starts; the running copy starts a new one
+    run(["pkill", "-INT", "-f", f"^wf-recorder -y -o {NAME} "], capture_output=True)
+    return True
+
+
+def create(width, height, run=subprocess.run, side="right"):
     remove(run)  # left over from a copy that was killed
-    rule = f'hl.monitor({{output="{NAME}", mode="{width}x{height}@60", position="auto-right", scale=1}})'
+    rule = _rule(width, height, side)
     for args in (("eval", rule), ("output", "create", "headless", NAME)):
         reply = _hyprctl(run, *args)
         if reply != "ok":

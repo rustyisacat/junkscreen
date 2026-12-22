@@ -16,6 +16,10 @@ junkscreen
 
 Ctrl+C removes the monitor.
 
+**Where it goes:** it starts to the right of your screen. `junkscreen --left` (or `--right`,
+`--above`, `--below`) moves it, even while JunkScreen is running, and is remembered. That is
+Hyprland only for now; elsewhere, move it in your display settings.
+
 **Touch:** tap to click, drag to move things, and **tap with three fingers to close the window
 under them** (Hyprland, Sway and Windows). It only ever closes windows on the JunkScreen monitor,
 but it does not ask first.
