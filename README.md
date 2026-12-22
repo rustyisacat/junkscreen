@@ -4,7 +4,7 @@
 
 ![A window being dragged from a laptop screen onto the JunkScreen monitor](docs/demo.gif)
 
-*A screen recording of both monitors on Hyprland; the device frames are drawn around it.*
+*Captured on Hyprland and a Galaxy View: the right side is the tablet's own screen. The taps were sent over USB (the white dots mark them), a script moves the window, the laptop side is a second virtual monitor and the device frames are drawn.*
 
 Run one command, scan the QR code (or type a 6-digit code), and an old tablet or phone becomes a real extra
 monitor with touch. Nothing to install on the device: it just needs a web browser.
