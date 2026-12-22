@@ -46,6 +46,9 @@ class Hyprland(Wlroots):
     def close_window(self, x, y):
         monitor.close_window(x, y, run=subprocess.run)
 
+    def remember_cursor(self):
+        return monitor.remember_cursor(run=subprocess.run)
+
 
 class Sway(sway.Sway, Wlroots):
     def create(self, width, height):

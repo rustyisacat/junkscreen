@@ -124,10 +124,11 @@ def _fraction(n):
 class Touch:
     """Turns messages from the page into mouse actions, and never leaves the button stuck."""
 
-    def __init__(self, pointer, timeout=1.5, clock=time.monotonic, close=None):
+    def __init__(self, pointer, timeout=1.5, clock=time.monotonic, close=None, home=None):
         self.pointer, self.timeout, self.clock = pointer, timeout, clock
         self.held, self.heard = False, 0.0
         self.close_window, self.closed_at = close, None
+        self.home, self.back = home, None  # home() remembers the cursor and returns how to put it back
         self.lock = threading.Lock()
 
     def handle(self, msg):
@@ -140,6 +141,8 @@ class Touch:
             if kind != "down" and not self.held:
                 return
             self.heard = self.clock()
+            if kind == "down" and not self.held and self.home:
+                self.back = self.home()
             self.pointer.move(x, y)
             if kind == "down" and not self.held:
                 self.pointer.down()
@@ -160,6 +163,9 @@ class Touch:
         if self.held:
             self.pointer.up()
             self.held = False
+            if self.back:
+                self.back()
+                self.back = None
 
     def tick(self):
         with self.lock:

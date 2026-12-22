@@ -38,6 +38,16 @@ def create(width, height, run=subprocess.run):
             raise RuntimeError(f"Hyprland refused to add the monitor: {reply}")
 
 
+def remember_cursor(run=subprocess.run):
+    """A touch moves the one cursor to our monitor; this returns how to put it back."""
+    try:
+        spot = json.loads(_hyprctl(run, "-j", "cursorpos"))
+        move = f'hl.dispatch(hl.dsp.cursor.move({{x={int(spot["x"])}, y={int(spot["y"])}}}))'
+    except (ValueError, KeyError, TypeError, OSError):
+        return None
+    return lambda: _hyprctl(run, "eval", move)
+
+
 def close_window(x, y, run=subprocess.run):
     """Close the window shown at this spot of our monitor; never one anywhere else."""
     try:

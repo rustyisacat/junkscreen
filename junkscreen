@@ -76,7 +76,7 @@ def main():
         source = video.Source(screen.jpeg)
         time.sleep(0.5)  # give the new monitor a moment to be announced
         mouse = screen.pointer()
-        touch = pointer.Touch(mouse, close=screen.close_window)
+        touch = pointer.Touch(mouse, close=screen.close_window, home=getattr(screen, "remember_cursor", None))
         paired = None
         if pairing.can_make_certificate():
             paired = pairing.Pairing(CONFIG, code)

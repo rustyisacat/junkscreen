@@ -20,6 +20,9 @@ Ctrl+C removes the monitor.
 under them** (Hyprland, Sway and Windows). It only ever closes windows on the JunkScreen monitor,
 but it does not ask first.
 
+On Hyprland the mouse pointer goes back where it was when you lift your finger, so your keyboard
+and mouse stay on your computer. Elsewhere the pointer stays on the tablet's screen.
+
 ## Windows
 
 Download this repo (Code → Download ZIP), unzip it somewhere you will keep it, and run once in that folder:
