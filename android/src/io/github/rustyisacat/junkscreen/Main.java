@@ -308,6 +308,14 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
         }
     }
 
+    /** The cable is gone: go back to the computer picked for Wi-Fi. */
+    private void leaveUsb() {
+        getIntent().removeExtra("usb"); // or a restarted activity would go straight back
+        chosen = saved.getString("chosen", null);
+        typedCode = null;
+        start();
+    }
+
     private void stop() {
         if (connection != null) connection.cancel();
         connection = null;
@@ -368,6 +376,10 @@ public class Main extends Activity implements TextureView.SurfaceTextureListener
                     later(new Runnable() { public void run() { changed(); } });
                     return;
                 } catch (IOException e) {
+                    if (computer.equals("usb") && tries >= 2 && saved.getString("chosen", null) != null) {
+                        later(new Runnable() { public void run() { leaveUsb(); } });
+                        return;
+                    }
                     if (++tries % 4 == 0) later(new Runnable() { public void run() { rediscover(); } });
                     later(new Runnable() { public void run() {
                         clear("Cannot reach your computer. Trying again…\n"

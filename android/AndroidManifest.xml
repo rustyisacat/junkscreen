@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.rustyisacat.junkscreen" android:versionCode="1" android:versionName="0.1">
+    package="io.github.rustyisacat.junkscreen" android:versionCode="2" android:versionName="0.2">
   <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <application android:label="JunkScreen" android:icon="@drawable/icon" android:allowBackup="false">
