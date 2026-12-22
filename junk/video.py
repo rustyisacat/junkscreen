@@ -63,11 +63,12 @@ class Source:
             with self._new:
                 self._latest = (self._latest[0] + 1, frame)
                 self._new.notify_all()
-        proc.wait()
+        failed = proc.wait() != 0  # 0 means it was asked to stop, as when the monitor moves
         with self._new:
             if self._proc is proc:  # it died on its own
                 self._proc = None
-                self._explain(getattr(proc, "log", None))
+                if failed:
+                    self._explain(getattr(proc, "log", None))
 
     def _explain(self, log):
         if not log:

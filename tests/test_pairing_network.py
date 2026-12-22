@@ -89,6 +89,7 @@ class ErrorTest(unittest.TestCase):
         def start():
             proc = FakeProc(b"", dies=True)
             proc.log = io.BytesIO(b"setting up\nno such encoder\n")
+            proc.wait = lambda timeout=None: 255  # a real crash does not exit cleanly
             return proc
 
         source = video.Source(start, report=said.append)

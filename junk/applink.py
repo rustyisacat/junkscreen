@@ -126,7 +126,7 @@ class Server:
         else:
             with self.lock:
                 died = proc in self.live  # the recorder ended and we did not stop it
-            if died:
+            if died and proc.wait() != 0:  # 0 means it was asked to stop, as when the monitor moves
                 self._explain(getattr(proc, "log", None))
         done.set()
 

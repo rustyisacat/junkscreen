@@ -58,6 +58,7 @@ class PortTest(LinkTest):
         self.hello(s)
         self.wait_for(lambda: self.recorders)
         self.recorders[0].log = io.BytesIO(b"no VA-API here\n")
+        self.recorders[0].wait = lambda timeout=None: 255  # a real crash does not exit cleanly
         os.close(self.recorders[0].w)
         self.wait_for(lambda: said)
         self.assertIn("no VA-API here", said[0])
