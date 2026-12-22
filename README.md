@@ -2,7 +2,9 @@
 
 **Your junk drawer has a second monitor in it.**
 
-<!-- demo.gif goes here -->
+![A window being dragged from a laptop screen onto the JunkScreen monitor](docs/demo.gif)
+
+*A screen recording of both monitors on Hyprland; the device frames are drawn around it.*
 
 Run one command, scan the QR code (or type a 6-digit code), and an old tablet or phone becomes a real extra
 monitor with touch. Nothing to install on the device: it just needs a web browser.
@@ -29,7 +31,7 @@ powershell -ExecutionPolicy Bypass -File windows\install.ps1
 It asks for administrator rights and installs Python, ffmpeg, the open-source
 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver), two tasks that
 switch that screen on and off, and a firewall rule for devices on your own network. Then
-double-click `windows\junkscreen.bat`. `windows\uninstall.ps1` removes the driver, tasks and
+double-click `windows\junkscreen.bat`. There is no QR code on Windows yet: type the address and code. `windows\uninstall.ps1` removes the driver, tasks and
 rule (Python and ffmpeg stay). If you already use Virtual Display Driver, the installer stops and says
 so; `install.ps1 -UseExistingDriver` shares it, and JunkScreen then switches that screen off when
 it is not running.
@@ -91,7 +93,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 8730 proto tcp
 ## Use it on trusted home Wi-Fi only
 
 Every run makes a new random key, carried by the QR link, and a 6-digit code for devices
-without a camera (typing turns off after five wrong tries). Once the code has been typed into a
+without a camera (typing turns off after five wrong tries in the browser; the app has its own five). Once the code has been typed into a
 browser, it no longer pairs the app until you restart, because it crossed the network unencrypted. The traffic
 is plain HTTP, though: someone who can sniff your network could see the screen and the
 key, and could then control the mouse. Do not use it on public or shared networks.
@@ -113,3 +115,7 @@ and dashboards, not for games. The stream uses about 10 Mbit/s.
 The monitor is 1920×1080; `--size 1280x720` is lighter for weak devices or slow Wi-Fi.
 
 If you force-kill it (`kill -9`, or Task Manager on Windows), the extra monitor stays until the next run.
+
+## License
+
+[AGPL-3.0-or-later](LICENSE)
