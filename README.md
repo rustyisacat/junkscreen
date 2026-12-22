@@ -80,6 +80,7 @@ The app uses port 8731, so a firewall has to allow it too (`junkscreen` prints h
 - `qrencode` and `python3` everywhere, plus `wf-recorder` on Hyprland and Sway: `sudo pacman -S wf-recorder qrencode python`
 - For the app: `openssl`, plus `avahi` so it can find your computer. The app's video also needs
   a graphics chip that can encode H.264 through VA-API (tested on AMD).
+- **X11 desktops are not supported yet.**
 - The device and computer on the same Wi-Fi. On a VPN and it picks the wrong address? Use `--host`.
 
 ## Page will not load?
